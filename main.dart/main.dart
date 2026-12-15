@@ -147,6 +147,11 @@ class _ChatPageState extends State<ChatPage> {
         body['generationConfig'] = {
           'responseModalities': ['TEXT', 'IMAGE'],
         };
+      } else {
+        body['generationConfig'] = {
+          'maxOutputTokens': 500,
+          'temperature': 0.7,
+        };
       }
 
       request.add(utf8.encode(jsonEncode(body)));
@@ -221,7 +226,7 @@ class _ChatPageState extends State<ChatPage> {
       final data = await callGemini(
         model: 'gemini-3.8-flash',
         systemText:
-            'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً.',
+            'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً. جاوب في جوج سطور على الأكثر إلا طلب منك تفصيل.',
         parts: [
           {'text': text},
         ],
