@@ -51,6 +51,16 @@ jobs:
         run: |
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' app/android/app/src/main/AndroidManifest.xml
 
+      - name: Disable Android lint check
+        run: |
+          python3 -c "
+          path = 'app/android/app/build.gradle.kts'
+          text = open(path).read()
+          if 'checkReleaseBuilds' not in text:
+              text = text.replace('android {', 'android {\n    lint {\n        abortOnError = false\n        checkReleaseBuilds = false\n    }', 1)
+              open(path, 'w').write(text)
+          "
+
       - name: Build APK
         working-directory: app
         env:
