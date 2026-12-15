@@ -31,6 +31,14 @@ jobs:
       - name: Add Hsisa code
         run: cp main.dart/main.dart app/lib/main.dart
 
+      - name: Add image package
+        working-directory: app
+        run: flutter pub add image_picker
+
+      - name: Add internet permission
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' app/android/app/src/main/AndroidManifest.xml
+
       - name: Build APK
         working-directory: app
         env:
