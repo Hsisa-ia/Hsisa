@@ -143,11 +143,13 @@ class _ChatPageState extends State<ChatPage> {
       final response = await request.close();
       final responseText = await response.transform(utf8.decoder).join();
 
-      if (response.statusCode != 200) return null;
+      if (response.statusCode != 200) {
+        return {'_error': 'STATUS ${response.statusCode}: $responseText'};
+      }
 
       return jsonDecode(responseText) as Map<String, dynamic>;
-    } catch (_) {
-      return null;
+    } catch (e) {
+      return {'_error': 'EXCEPTION: $e'};
     } finally {
       client.close();
     }
@@ -221,8 +223,10 @@ class _ChatPageState extends State<ChatPage> {
         messages.add(
           ChatMessage(
             data == null
-                ? 'ما قدرتش نتصل بالذكاء الاصطناعي. تأكد من الإنترنت وعاود المحاولة.'
-                : readText(data),
+                ? 'المفتاح خاوي، ما وصلش للتطبيق.'
+                : (data['_error'] != null
+                      ? data['_error'].toString()
+                      : readText(data)),
             false,
           ),
         );
@@ -251,10 +255,12 @@ class _ChatPageState extends State<ChatPage> {
 
       final imageBytes = data == null ? null : readImage(data);
       final answerText = data == null
-          ? 'ما قدرتش نصاوب التصويرة. تأكد من الإنترنت وعاود المحاولة.'
-          : (readText(data).isEmpty
-                ? 'ها هي التصويرة اللي صاوبت ليك.'
-                : readText(data));
+          ? 'المفتاح خاوي، ما وصلش للتطبيق.'
+          : (data['_error'] != null
+                ? data['_error'].toString()
+                : (readText(data).isEmpty
+                      ? 'ها هي التصويرة اللي صاوبت ليك.'
+                      : readText(data)));
 
       setState(() {
         messages.add(ChatMessage(answerText, false, imageBytes));
