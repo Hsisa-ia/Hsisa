@@ -108,6 +108,7 @@ class _ChatPageState extends State<ChatPage> {
     required String model,
     required List<Map<String, dynamic>> parts,
     String? systemText,
+    bool isImage = false,
   }) async {
     if (geminiApiKey.isEmpty) return null;
 
@@ -139,6 +140,12 @@ class _ChatPageState extends State<ChatPage> {
           'parts': [
             {'text': systemText},
           ],
+        };
+      }
+
+      if (isImage) {
+        body['generationConfig'] = {
+          'responseModalities': ['TEXT', 'IMAGE'],
         };
       }
 
@@ -212,7 +219,7 @@ class _ChatPageState extends State<ChatPage> {
 
     if (mode == HsisaMode.chat) {
       final data = await callGemini(
-        model: 'gemini-2.0-flash',
+        model: 'gemini-3.8-flash',
         systemText:
             'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً.',
         parts: [
@@ -250,7 +257,8 @@ class _ChatPageState extends State<ChatPage> {
       }
 
       final data = await callGemini(
-        model: 'gemini-2.0-flash-preview-image-generation',
+        model: 'gemini-3-pro-image',
+        isImage: true,
         parts: parts,
       );
 
