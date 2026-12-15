@@ -170,6 +170,38 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  // 1 -> 2 -> 3 -> 4
+  // إلا 1 عامر يدوز 2، إلا 2 عامر يدوز 3، إلا 3 عامر يدوز 4
+  Future<Map<String, dynamic>?> callGeminiWithFallback({
+    required List<String> models,
+    required List<Map<String, dynamic>> parts,
+    String? systemText,
+    bool isImage = false,
+  }) async {
+    Map<String, dynamic>? lastError;
+    for (final model in models) {
+      final data = await callGemini(
+        model: model,
+        parts: parts,
+        systemText: systemText,
+        isImage: isImage,
+      );
+      if (data == null) return null;
+      if (data['_error'] == null) return data;
+      final err = data['_error'].toString();
+      if (err.contains('503') ||
+          err.contains('429') ||
+          err.contains('404') ||
+          err.contains('UNAVAILABLE') ||
+          err.contains('RESOURCE_EXHAUSTED')) {
+        lastError = data;
+        continue;
+      }
+      return data;
+    }
+    return lastError;
+  }
+
   String readText(Map<String, dynamic> data) {
     final candidates = data['candidates'] as List<dynamic>?;
     if (candidates == null || candidates.isEmpty) return '';
@@ -223,8 +255,13 @@ class _ChatPageState extends State<ChatPage> {
     scrollToBottom();
 
     if (mode == HsisaMode.chat) {
-      final data = await callGemini(
-        model: 'gemini-3.8-flash',
+      final data = await callGeminiWithFallback(
+        models: const [
+          'gemini-3.8-flash',
+          'gemini-3-flash',
+          'gemini-2.5-flash',
+          'gemini-2.5-flash-lite',
+        ],
         systemText:
             'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً. جاوب في جوج سطور على الأكثر إلا طلب منك تفصيل.',
         parts: [
@@ -240,7 +277,7 @@ class _ChatPageState extends State<ChatPage> {
             data == null
                 ? 'المفتاح خاوي، ما وصلش للتطبيق.'
                 : (data['_error'] != null
-                      ? data['_error'].toString()
+                      ? 'السيرفر عامر دابا، عاود من بعد شوية.'
                       : readText(data)),
             false,
           ),
@@ -261,8 +298,11 @@ class _ChatPageState extends State<ChatPage> {
         });
       }
 
-      final data = await callGemini(
-        model: 'gemini-3-pro-image',
+      final data = await callGeminiWithFallback(
+        models: const [
+          'gemini-3-pro-image',
+          'gemini-2.5-flash-image',
+        ],
         isImage: true,
         parts: parts,
       );
@@ -273,7 +313,7 @@ class _ChatPageState extends State<ChatPage> {
       final answerText = data == null
           ? 'المفتاح خاوي، ما وصلش للتطبيق.'
           : (data['_error'] != null
-                ? data['_error'].toString()
+                ? 'السيرفر عامر دابا، عاود من بعد شوية.'
                 : (readText(data).isEmpty
                       ? 'ها هي التصويرة اللي صاوبت ليك.'
                       : readText(data)));
