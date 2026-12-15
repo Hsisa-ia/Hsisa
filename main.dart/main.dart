@@ -119,7 +119,10 @@ class _ChatPageState extends State<ChatPage> {
       );
 
       final request = await client.postUrl(uri);
-      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      request.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'application/json; charset=utf-8',
+      );
       request.headers.set('x-goog-api-key', geminiApiKey);
 
       final body = <String, dynamic>{
@@ -139,7 +142,7 @@ class _ChatPageState extends State<ChatPage> {
         };
       }
 
-      request.write(jsonEncode(body));
+      request.add(utf8.encode(jsonEncode(body)));
       final response = await request.close();
       final responseText = await response.transform(utf8.decoder).join();
 
