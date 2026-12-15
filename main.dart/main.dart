@@ -170,8 +170,8 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // 1 -> 2 -> 3 -> 4
-  // إلا 1 عامر يدوز 2، إلا 2 عامر يدوز 3، إلا 3 عامر يدوز 4
+  // 1 -> 2 -> 3 -> ... -> 10
+  // إلا واحد تعطل كتر من 25 ثانية، كيدوز للي من بعدو
   Future<Map<String, dynamic>?> callGeminiWithFallback({
     required List<String> models,
     required List<Map<String, dynamic>> parts,
@@ -180,12 +180,18 @@ class _ChatPageState extends State<ChatPage> {
   }) async {
     Map<String, dynamic>? lastError;
     for (final model in models) {
-      final data = await callGemini(
-        model: model,
-        parts: parts,
-        systemText: systemText,
-        isImage: isImage,
-      );
+      Map<String, dynamic>? data;
+      try {
+        data = await callGemini(
+          model: model,
+          parts: parts,
+          systemText: systemText,
+          isImage: isImage,
+        ).timeout(const Duration(seconds: 25));
+      } catch (_) {
+        lastError = {'_error': 'TIMEOUT'};
+        continue;
+      }
       if (data == null) return null;
       if (data['_error'] == null) return data;
       final err = data['_error'].toString();
@@ -259,8 +265,14 @@ class _ChatPageState extends State<ChatPage> {
         models: const [
           'gemini-3.8-flash',
           'gemini-3-flash',
+          'gemini-3-pro',
+          'gemini-2.5-pro',
           'gemini-2.5-flash',
           'gemini-2.5-flash-lite',
+          'gemini-2.0-flash',
+          'gemini-2.0-flash-lite',
+          'gemini-1.5-flash',
+          'gemini-1.5-pro',
         ],
         systemText:
             'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً. جاوب في جوج سطور على الأكثر إلا طلب منك تفصيل.',
