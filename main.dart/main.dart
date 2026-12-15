@@ -115,7 +115,7 @@ class _ChatPageState extends State<ChatPage> {
 
     try {
       final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
+        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$geminiApiKey',
       );
 
       final request = await client.postUrl(uri);
@@ -207,7 +207,7 @@ class _ChatPageState extends State<ChatPage> {
 
     if (mode == HsisaMode.chat) {
       final data = await callGemini(
-        model: 'gemini-2.5-flash',
+        model: 'gemini-2.0-flash',
         systemText:
             'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً.',
         parts: [
@@ -243,7 +243,7 @@ class _ChatPageState extends State<ChatPage> {
       }
 
       final data = await callGemini(
-        model: 'gemini-2.5-flash-image',
+        model: 'gemini-2.0-flash-preview-image-generation',
         parts: parts,
       );
 
@@ -387,106 +387,4 @@ class _ChatPageState extends State<ChatPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (message.imageBytes != null)
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.memory(message.imageBytes!),
-                          ),
-                        if (message.imageBytes != null)
-                          const SizedBox(height: 8),
-                        SelectableText(
-                          message.text,
-                          style: const TextStyle(fontSize: 16, height: 1.5),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          if (selectedImage != null)
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E1E2E),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.file(
-                      File(selectedImage!.path),
-                      width: 55,
-                      height: 55,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text('التصويرة واجدة. كتب شنو بغيتي نبدل فيها.'),
-                  ),
-                  IconButton(
-                    onPressed: () => setState(() => selectedImage = null),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-            ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              child: Row(
-                children: [
-                  IconButton.filled(
-                    onPressed: pickImage,
-                    icon: const Icon(Icons.add_photo_alternate),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E1E2E),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.all(12),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: controller,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => sendMessage(),
-                      decoration: InputDecoration(
-                        hintText: modeHint,
-                        filled: true,
-                        fillColor: const Color(0xFF1E1E2E),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 14,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: isLoading ? null : sendMessage,
-                    icon: const Icon(Icons.send),
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFF8B5CF6),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.all(14),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+                          ClipRRect
