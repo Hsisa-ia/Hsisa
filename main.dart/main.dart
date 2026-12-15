@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 
@@ -29,11 +31,14 @@ class HsisaApp extends StatelessWidget {
   }
 }
 
+enum HsisaMode { chat, image, edit }
+
 class ChatMessage {
   final String text;
   final bool isUser;
+  final Uint8List? imageBytes;
 
-  const ChatMessage(this.text, this.isUser);
+  const ChatMessage(this.text, this.isUser, [this.imageBytes]);
 }
 
 class ChatPage extends StatefulWidget {
@@ -46,13 +51,18 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final TextEditingController controller = TextEditingController();
   final ScrollController scrollController = ScrollController();
+  final ImagePicker picker = ImagePicker();
+
+  HsisaMode mode = HsisaMode.chat;
+  XFile? selectedImage;
+  bool isLoading = false;
+
   final List<ChatMessage> messages = [
     const ChatMessage(
-      'سلام! أنا Hsisa، المساعد الذكي ديالك. سولني على أي حاجة.',
+      'سلام! أنا Hsisa. نقدر نهضرو، نصاوبو تصاور خيالية، ونبدلو تصاورك.',
       false,
     ),
   ];
-  bool isLoading = false;
 
   @override
   void dispose() {
@@ -73,95 +83,212 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<String> askGemini(String question) async {
-    if (geminiApiKey.isEmpty) {
-      return 'المفتاح ما وصلش للتطبيق. خاصنا نتأكدو من إعدادات GitHub.';
+  String get modeHint {
+    switch (mode) {
+      case HsisaMode.chat:
+        return 'كتب سؤالك هنا...';
+      case HsisaMode.image:
+        return 'وصف التصويرة اللي بغيتي نصاوب ليك...';
+      case HsisaMode.edit:
+        return 'شنو بغيتي نبدل في هاد التصويرة؟';
     }
+  }
+
+  Future<void> pickImage() async {
+    final image = await picker.pickImage(source: ImageSource.gallery);
+    if (image == null) return;
+
+    setState(() {
+      selectedImage = image;
+      mode = HsisaMode.edit;
+    });
+  }
+
+  Future<Map<String, dynamic>?> callGemini({
+    required String model,
+    required List<Map<String, dynamic>> parts,
+    String? systemText,
+  }) async {
+    if (geminiApiKey.isEmpty) return null;
 
     final client = HttpClient();
 
     try {
       final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
       );
 
       final request = await client.postUrl(uri);
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
       request.headers.set('x-goog-api-key', geminiApiKey);
 
-      final body = jsonEncode({
-        'systemInstruction': {
-          'parts': [
-            {
-              'text':
-                  'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بلغة أخرى، فجاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً.',
-            },
-          ],
-        },
+      final body = <String, dynamic>{
         'contents': [
           {
             'role': 'user',
-            'parts': [
-              {'text': question},
-            ],
+            'parts': parts,
           },
         ],
-      });
+      };
 
-      request.write(body);
+      if (systemText != null) {
+        body['systemInstruction'] = {
+          'parts': [
+            {'text': systemText},
+          ],
+        };
+      }
+
+      request.write(jsonEncode(body));
       final response = await request.close();
       final responseText = await response.transform(utf8.decoder).join();
 
-      if (response.statusCode != 200) {
-        return 'وقع مشكل في الاتصال بالذكاء الاصطناعي. رمز الخطأ: ${response.statusCode}';
-      }
+      if (response.statusCode != 200) return null;
 
-      final data = jsonDecode(responseText) as Map<String, dynamic>;
-      final candidates = data['candidates'] as List<dynamic>?;
-
-      if (candidates == null || candidates.isEmpty) {
-        return 'ما وصلني حتى جواب. عاود المحاولة.';
-      }
-
-      final content = candidates.first['content'] as Map<String, dynamic>?;
-      final parts = content?['parts'] as List<dynamic>?;
-
-      if (parts == null || parts.isEmpty) {
-        return 'وصل جواب خاوي. عاود المحاولة.';
-      }
-
-      return parts
-          .map((part) => part['text']?.toString() ?? '')
-          .join()
-          .trim();
+      return jsonDecode(responseText) as Map<String, dynamic>;
     } catch (_) {
-      return 'ما قدرتش نتصل بالإنترنت. تأكد من الاتصال وعاود المحاولة.';
+      return null;
     } finally {
       client.close();
     }
   }
 
+  String readText(Map<String, dynamic> data) {
+    final candidates = data['candidates'] as List<dynamic>?;
+    if (candidates == null || candidates.isEmpty) return '';
+
+    final content = candidates.first['content'] as Map<String, dynamic>?;
+    final parts = content?['parts'] as List<dynamic>?;
+    if (parts == null) return '';
+
+    return parts
+        .map((part) => part['text']?.toString() ?? '')
+        .join()
+        .trim();
+  }
+
+  Uint8List? readImage(Map<String, dynamic> data) {
+    final candidates = data['candidates'] as List<dynamic>?;
+    if (candidates == null || candidates.isEmpty) return null;
+
+    final content = candidates.first['content'] as Map<String, dynamic>?;
+    final parts = content?['parts'] as List<dynamic>?;
+    if (parts == null) return null;
+
+    for (final part in parts) {
+      final inlineData = part['inlineData'] as Map<String, dynamic>?;
+      final base64Data = inlineData?['data']?.toString();
+      if (base64Data != null && base64Data.isNotEmpty) {
+        return base64Decode(base64Data);
+      }
+    }
+    return null;
+  }
+
   Future<void> sendMessage() async {
     final text = controller.text.trim();
     if (text.isEmpty || isLoading) return;
+    if (mode == HsisaMode.edit && selectedImage == null) return;
 
     controller.clear();
+    final imageToSend = selectedImage;
+    Uint8List? userImageBytes;
+
+    if (imageToSend != null) {
+      userImageBytes = await imageToSend.readAsBytes();
+    }
 
     setState(() {
-      messages.add(ChatMessage(text, true));
+      messages.add(ChatMessage(text, true, userImageBytes));
+      selectedImage = null;
       isLoading = true;
     });
     scrollToBottom();
 
-    final answer = await askGemini(text);
+    if (mode == HsisaMode.chat) {
+      final data = await callGemini(
+        model: 'gemini-2.5-flash',
+        systemText:
+            'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً.',
+        parts: [
+          {'text': text},
+        ],
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      messages.add(ChatMessage(answer, false));
-      isLoading = false;
-    });
+      setState(() {
+        messages.add(
+          ChatMessage(
+            data == null
+                ? 'ما قدرتش نتصل بالذكاء الاصطناعي. تأكد من الإنترنت وعاود المحاولة.'
+                : readText(data),
+            false,
+          ),
+        );
+        isLoading = false;
+      });
+    } else {
+      final parts = <Map<String, dynamic>>[
+        {'text': text},
+      ];
+
+      if (userImageBytes != null) {
+        parts.add({
+          'inlineData': {
+            'mimeType': 'image/jpeg',
+            'data': base64Encode(userImageBytes),
+          },
+        });
+      }
+
+      final data = await callGemini(
+        model: 'gemini-2.5-flash-image',
+        parts: parts,
+      );
+
+      if (!mounted) return;
+
+      final imageBytes = data == null ? null : readImage(data);
+      final answerText = data == null
+          ? 'ما قدرتش نصاوب التصويرة. تأكد من الإنترنت وعاود المحاولة.'
+          : (readText(data).isEmpty
+                ? 'ها هي التصويرة اللي صاوبت ليك.'
+                : readText(data));
+
+      setState(() {
+        messages.add(ChatMessage(answerText, false, imageBytes));
+        isLoading = false;
+      });
+    }
+
     scrollToBottom();
+  }
+
+  Widget modeButton(String label, HsisaMode value, IconData icon) {
+    final selected = mode == value;
+
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => mode = value),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF7C3AED) : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18),
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(fontSize: 13)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -184,7 +311,7 @@ class _ChatPageState extends State<ChatPage> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  'مساعدك الذكي',
+                  'هضرة • تصاور • تعديل',
                   style: TextStyle(fontSize: 13, color: Colors.white70),
                 ),
               ],
@@ -194,10 +321,27 @@ class _ChatPageState extends State<ChatPage> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E1E2E),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Row(
+                children: [
+                  modeButton('هضرة', HsisaMode.chat, Icons.chat),
+                  modeButton('صاوب تصويرة', HsisaMode.image, Icons.image),
+                  modeButton('بدل تصويرة', HsisaMode.edit, Icons.edit),
+                ],
+              ),
+            ),
+          ),
           Expanded(
             child: ListView.builder(
               controller: scrollController,
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: messages.length + (isLoading ? 1 : 0),
               itemBuilder: (context, index) {
                 if (index == messages.length) {
@@ -229,12 +373,9 @@ class _ChatPageState extends State<ChatPage> {
                       : Alignment.centerLeft,
                   child: Container(
                     margin: const EdgeInsets.symmetric(vertical: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
+                    padding: const EdgeInsets.all(12),
                     constraints: BoxConstraints(
-                      maxWidth: MediaQuery.of(context).size.width * 0.82,
+                      maxWidth: MediaQuery.of(context).size.width * 0.85,
                     ),
                     decoration: BoxDecoration(
                       color: message.isUser
@@ -242,20 +383,72 @@ class _ChatPageState extends State<ChatPage> {
                           : const Color(0xFF1E1E2E),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: SelectableText(
-                      message.text,
-                      style: const TextStyle(fontSize: 16, height: 1.5),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (message.imageBytes != null)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.memory(message.imageBytes!),
+                          ),
+                        if (message.imageBytes != null)
+                          const SizedBox(height: 8),
+                        SelectableText(
+                          message.text,
+                          style: const TextStyle(fontSize: 16, height: 1.5),
+                        ),
+                      ],
                     ),
                   ),
                 );
               },
             ),
           ),
+          if (selectedImage != null)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E1E2E),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.file(
+                      File(selectedImage!.path),
+                      width: 55,
+                      height: 55,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text('التصويرة واجدة. كتب شنو بغيتي نبدل فيها.'),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() => selectedImage = null),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Row(
                 children: [
+                  IconButton.filled(
+                    onPressed: pickImage,
+                    icon: const Icon(Icons.add_photo_alternate),
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFF1E1E2E),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.all(12),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: controller,
@@ -264,7 +457,7 @@ class _ChatPageState extends State<ChatPage> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => sendMessage(),
                       decoration: InputDecoration(
-                        hintText: 'كتب رسالتك هنا...',
+                        hintText: modeHint,
                         filled: true,
                         fillColor: const Color(0xFF1E1E2E),
                         border: OutlineInputBorder(
