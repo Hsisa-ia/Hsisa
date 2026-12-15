@@ -172,8 +172,6 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // 1 -> 2 -> 3 -> ... -> 10
-  // إلا واحد تعطل كتر من 25 ثانية، كيدوز للي من بعدو
   Future<Map<String, dynamic>?> callGeminiWithFallback({
     required List<String> models,
     required List<Map<String, dynamic>> parts,
@@ -210,7 +208,6 @@ class _ChatPageState extends State<ChatPage> {
     return lastError;
   }
 
-  // --- Groq ---
   Future<Map<String, dynamic>?> callGroq({
     required String text,
     String? systemText,
@@ -226,7 +223,7 @@ class _ChatPageState extends State<ChatPage> {
       if (systemText != null) msgs.add({'role': 'system', 'content': systemText});
       msgs.add({'role': 'user', 'content': text});
       request.add(utf8.encode(jsonEncode({
-        'model': 'llama-3.3-70b-versatile',
+        'model': 'openai/gpt-oss-120b',
         'messages': msgs,
         'max_tokens': 500,
         'temperature': 0.7,
@@ -258,7 +255,6 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // --- OpenRouter ---
   Future<Map<String, dynamic>?> callOpenRouter({
     required String text,
     String? systemText,
@@ -276,7 +272,7 @@ class _ChatPageState extends State<ChatPage> {
       if (systemText != null) msgs.add({'role': 'system', 'content': systemText});
       msgs.add({'role': 'user', 'content': text});
       request.add(utf8.encode(jsonEncode({
-        'model': 'meta-llama/llama-3.3-70b-instruct:free',
+        'model': 'openai/gpt-oss-120b:free',
         'messages': msgs,
         'max_tokens': 500,
         'temperature': 0.7,
@@ -308,7 +304,6 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // هضرة: Gemini -> Groq -> OpenRouter
   Future<Map<String, dynamic>?> callChatWithFallback({
     required String text,
     String? systemText,
