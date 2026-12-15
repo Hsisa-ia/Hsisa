@@ -36,11 +36,12 @@ jobs:
         run: flutter pub add image_picker
 
       - name: Add new app icon
+        working-directory: app
         run: |
-          mkdir -p app/assets
-          cp icon.jpg app/assets/icon.jpg
+          mkdir -p assets
+          cp ../icon.jpg assets/icon.jpg
           flutter pub add --dev flutter_launcher_icons
-          printf '\nflutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: "assets/icon.jpg"\n  min_sdk_android: 21\n' >> app/pubspec.yaml
+          printf '\nflutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: "assets/icon.jpg"\n  min_sdk_android: 21\n' >> pubspec.yaml
 
       - name: Generate app icon
         working-directory: app
