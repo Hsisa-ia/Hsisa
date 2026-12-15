@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
+const String groqApiKey = String.fromEnvironment('GROQ_API_KEY');
+const String openRouterApiKey = String.fromEnvironment('OPENROUTER_API_KEY');
 
 void main() {
   runApp(const HsisaApp());
@@ -208,6 +210,148 @@ class _ChatPageState extends State<ChatPage> {
     return lastError;
   }
 
+  // --- Groq ---
+  Future<Map<String, dynamic>?> callGroq({
+    required String text,
+    String? systemText,
+  }) async {
+    if (groqApiKey.isEmpty) return null;
+    final client = HttpClient();
+    try {
+      final uri = Uri.parse('https://api.groq.com/openai/v1/chat/completions');
+      final request = await client.postUrl(uri);
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $groqApiKey');
+      final msgs = <Map<String, dynamic>>[];
+      if (systemText != null) msgs.add({'role': 'system', 'content': systemText});
+      msgs.add({'role': 'user', 'content': text});
+      request.add(utf8.encode(jsonEncode({
+        'model': 'llama-3.3-70b-versatile',
+        'messages': msgs,
+        'max_tokens': 500,
+        'temperature': 0.7,
+      })));
+      final response = await request.close();
+      final responseText = await response.transform(utf8.decoder).join();
+      if (response.statusCode != 200) {
+        return {'_error': 'STATUS ${response.statusCode}: $responseText'};
+      }
+      final decoded = jsonDecode(responseText) as Map<String, dynamic>;
+      final choices = decoded['choices'] as List<dynamic>?;
+      final content = choices?.first['message']?['content']?.toString() ?? '';
+      if (content.isEmpty) return {'_error': 'EMPTY'};
+      return {
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {'text': content}
+              ]
+            }
+          }
+        ]
+      };
+    } catch (e) {
+      return {'_error': 'EXCEPTION: $e'};
+    } finally {
+      client.close();
+    }
+  }
+
+  // --- OpenRouter ---
+  Future<Map<String, dynamic>?> callOpenRouter({
+    required String text,
+    String? systemText,
+  }) async {
+    if (openRouterApiKey.isEmpty) return null;
+    final client = HttpClient();
+    try {
+      final uri = Uri.parse('https://openrouter.ai/api/v1/chat/completions');
+      final request = await client.postUrl(uri);
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $openRouterApiKey');
+      request.headers.set('HTTP-Referer', 'https://hsisa.app');
+      request.headers.set('X-Title', 'Hsisa');
+      final msgs = <Map<String, dynamic>>[];
+      if (systemText != null) msgs.add({'role': 'system', 'content': systemText});
+      msgs.add({'role': 'user', 'content': text});
+      request.add(utf8.encode(jsonEncode({
+        'model': 'meta-llama/llama-3.3-70b-instruct:free',
+        'messages': msgs,
+        'max_tokens': 500,
+        'temperature': 0.7,
+      })));
+      final response = await request.close();
+      final responseText = await response.transform(utf8.decoder).join();
+      if (response.statusCode != 200) {
+        return {'_error': 'STATUS ${response.statusCode}: $responseText'};
+      }
+      final decoded = jsonDecode(responseText) as Map<String, dynamic>;
+      final choices = decoded['choices'] as List<dynamic>?;
+      final content = choices?.first['message']?['content']?.toString() ?? '';
+      if (content.isEmpty) return {'_error': 'EMPTY'};
+      return {
+        'candidates': [
+          {
+            'content': {
+              'parts': [
+                {'text': content}
+              ]
+            }
+          }
+        ]
+      };
+    } catch (e) {
+      return {'_error': 'EXCEPTION: $e'};
+    } finally {
+      client.close();
+    }
+  }
+
+  // هضرة: Gemini -> Groq -> OpenRouter
+  Future<Map<String, dynamic>?> callChatWithFallback({
+    required String text,
+    String? systemText,
+  }) async {
+    final geminiData = await callGeminiWithFallback(
+      models: const [
+        'gemini-3.8-flash',
+        'gemini-3-flash',
+        'gemini-3-pro',
+        'gemini-2.5-pro',
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-2.0-flash',
+        'gemini-2.0-flash-lite',
+        'gemini-1.5-flash',
+        'gemini-1.5-pro',
+      ],
+      systemText: systemText,
+      parts: [
+        {'text': text},
+      ],
+    );
+    if (geminiData != null && geminiData['_error'] == null) return geminiData;
+
+    Map<String, dynamic>? groqData;
+    try {
+      groqData = await callGroq(text: text, systemText: systemText).timeout(const Duration(seconds: 25));
+    } catch (_) {
+      groqData = {'_error': 'TIMEOUT'};
+    }
+    if (groqData != null && groqData['_error'] == null) return groqData;
+
+    Map<String, dynamic>? openRouterData;
+    try {
+      openRouterData = await callOpenRouter(text: text, systemText: systemText).timeout(const Duration(seconds: 25));
+    } catch (_) {
+      openRouterData = {'_error': 'TIMEOUT'};
+    }
+    if (openRouterData != null && openRouterData['_error'] == null) return openRouterData;
+
+    return openRouterData ?? groqData ?? geminiData;
+  }
+
   String readText(Map<String, dynamic> data) {
     final candidates = data['candidates'] as List<dynamic>?;
     if (candidates == null || candidates.isEmpty) return '';
@@ -261,24 +405,10 @@ class _ChatPageState extends State<ChatPage> {
     scrollToBottom();
 
     if (mode == HsisaMode.chat) {
-      final data = await callGeminiWithFallback(
-        models: const [
-          'gemini-3.8-flash',
-          'gemini-3-flash',
-          'gemini-3-pro',
-          'gemini-2.5-pro',
-          'gemini-2.5-flash',
-          'gemini-2.5-flash-lite',
-          'gemini-2.0-flash',
-          'gemini-2.0-flash-lite',
-          'gemini-1.5-flash',
-          'gemini-1.5-pro',
-        ],
+      final data = await callChatWithFallback(
+        text: text,
         systemText:
             'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً. جاوب في جوج سطور على الأكثر إلا طلب منك تفصيل.',
-        parts: [
-          {'text': text},
-        ],
       );
 
       if (!mounted) return;
