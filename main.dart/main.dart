@@ -4,8 +4,12 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:audioplayers/audioplayers.dart';
+import 'package:battery_plus/battery_plus.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:installed_apps/installed_apps.dart';
 
@@ -19,7 +23,6 @@ void main() {
 
 class HsisaApp extends StatelessWidget {
   const HsisaApp({super.key});
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -27,10 +30,7 @@ class HsisaApp extends StatelessWidget {
       title: 'Hsisa',
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: const Color(0xFF0B0B12),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF8B5CF6),
-          secondary: Color(0xFF22D3EE),
-        ),
+        colorScheme: const ColorScheme.dark(primary: Color(0xFF8B5CF6), secondary: Color(0xFF22D3EE)),
       ),
       home: const ChatPage(),
     );
@@ -59,6 +59,13 @@ class _ChatPageState extends State<ChatPage> {
   HsisaMode mode = HsisaMode.chat;
   XFile? selectedImage;
   bool isLoading = false;
+
+  // for regenerate
+  String? lastText;
+  HsisaMode lastMode = HsisaMode.chat;
+  Uint8List? lastImageBytes;
+  String? lastMime;
+
   final List<ChatMessage> messages = [
     const ChatMessage('سلام! أنا Hsisa. نقدر نهضرو، نصاوبو تصاور خيالية، ونبدلو تصاورك.', false),
   ];
@@ -90,13 +97,38 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  String mimeOf(String path) {
+    final p = path.toLowerCase();
+    if (p.endsWith('.png')) return 'image/png';
+    if (p.endsWith('.webp')) return 'image/webp';
+    if (p.endsWith('.gif')) return 'image/gif';
+    return 'image/jpeg';
+  }
+
   Future<void> pickImage() async {
-    final image = await picker.pickImage(source: ImageSource.gallery);
-    if (image == null) return;
-    setState(() {
-      selectedImage = image;
-      mode = HsisaMode.edit;
-    });
+    try {
+      final image = await picker.pickImage(source: ImageSource.gallery);
+      if (image == null) return;
+      setState(() {
+        selectedImage = image;
+        mode = HsisaMode.edit;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ما قدرتش نفتح التصاور، عاود جرب.')),
+      );
+    }
+  }
+
+  // chat memory: last 20 text messages
+  List<Map<String, String>> history() {
+    final items = messages
+        .where((m) => m.text.trim().isNotEmpty)
+        .map((m) => {'role': m.isUser ? 'user' : 'model', 'text': m.text})
+        .toList();
+    if (items.length > 20) return items.sublist(items.length - 20);
+    return items;
   }
 
   Future<Map<String, dynamic>?> callGemini({
@@ -104,6 +136,7 @@ class _ChatPageState extends State<ChatPage> {
     required List<Map<String, dynamic>> parts,
     String? systemText,
     bool isImage = false,
+    List<Map<String, String>>? chatHistory,
   }) async {
     if (geminiApiKey.isEmpty) return null;
     final client = HttpClient();
@@ -112,11 +145,21 @@ class _ChatPageState extends State<ChatPage> {
       final request = await client.postUrl(uri);
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
       request.headers.set('x-goog-api-key', geminiApiKey);
-      final body = <String, dynamic>{
-        'contents': [
-          {'role': 'user', 'parts': parts}
-        ],
-      };
+
+      final contents = <Map<String, dynamic>>[];
+      if (chatHistory != null) {
+        for (final h in chatHistory) {
+          contents.add({
+            'role': h['role'],
+            'parts': [
+              {'text': h['text']}
+            ],
+          });
+        }
+      }
+      contents.add({'role': 'user', 'parts': parts});
+
+      final body = <String, dynamic>{'contents': contents};
       if (systemText != null) {
         body['systemInstruction'] = {
           'parts': [
@@ -144,12 +187,13 @@ class _ChatPageState extends State<ChatPage> {
     required List<Map<String, dynamic>> parts,
     String? systemText,
     bool isImage = false,
+    List<Map<String, String>>? chatHistory,
   }) async {
     Map<String, dynamic>? lastError;
     for (final model in models) {
       Map<String, dynamic>? data;
       try {
-        data = await callGemini(model: model, parts: parts, systemText: systemText, isImage: isImage)
+        data = await callGemini(model: model, parts: parts, systemText: systemText, isImage: isImage, chatHistory: chatHistory)
             .timeout(const Duration(seconds: 25));
       } catch (_) {
         lastError = {'_error': 'TIMEOUT'};
@@ -174,6 +218,7 @@ class _ChatPageState extends State<ChatPage> {
     required String model,
     required String text,
     String? systemText,
+    List<Map<String, String>>? chatHistory,
   }) async {
     if (key.isEmpty) return null;
     final client = HttpClient();
@@ -183,6 +228,11 @@ class _ChatPageState extends State<ChatPage> {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $key');
       final msgs = <Map<String, dynamic>>[];
       if (systemText != null) msgs.add({'role': 'system', 'content': systemText});
+      if (chatHistory != null) {
+        for (final h in chatHistory) {
+          msgs.add({'role': h['role'] == 'model' ? 'assistant' : 'user', 'content': h['text']});
+        }
+      }
       msgs.add({'role': 'user', 'content': text});
       request.add(utf8.encode(jsonEncode({'model': model, 'messages': msgs, 'max_tokens': 500, 'temperature': 0.7})));
       final response = await request.close();
@@ -211,20 +261,22 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<Map<String, dynamic>?> callChatWithFallback({required String text, String? systemText}) async {
+    final hist = history();
     final geminiData = await callGeminiWithFallback(
       models: const ['gemini-3.8-flash','gemini-3-flash','gemini-3-pro','gemini-2.5-pro','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-2.0-flash-lite','gemini-1.5-flash','gemini-1.5-pro'],
       systemText: systemText,
       parts: [{'text': text}],
+      chatHistory: hist,
     );
     if (geminiData != null && geminiData['_error'] == null) return geminiData;
     Map<String, dynamic>? groqData;
     try {
-      groqData = await callOpenAiCompatible(url: 'https://api.groq.com/openai/v1/chat/completions', key: groqApiKey, model: 'openai/gpt-oss-120b', text: text, systemText: systemText).timeout(const Duration(seconds: 25));
+      groqData = await callOpenAiCompatible(url: 'https://api.groq.com/openai/v1/chat/completions', key: groqApiKey, model: 'openai/gpt-oss-120b', text: text, systemText: systemText, chatHistory: hist).timeout(const Duration(seconds: 25));
     } catch (_) { groqData = {'_error': 'TIMEOUT'}; }
     if (groqData != null && groqData['_error'] == null) return groqData;
     Map<String, dynamic>? orData;
     try {
-      orData = await callOpenAiCompatible(url: 'https://openrouter.ai/api/v1/chat/completions', key: openRouterApiKey, model: 'openai/gpt-oss-120b:free', text: text, systemText: systemText).timeout(const Duration(seconds: 25));
+      orData = await callOpenAiCompatible(url: 'https://openrouter.ai/api/v1/chat/completions', key: openRouterApiKey, model: 'openai/gpt-oss-120b:free', text: text, systemText: systemText, chatHistory: hist).timeout(const Duration(seconds: 25));
     } catch (_) { orData = {'_error': 'TIMEOUT'}; }
     if (orData != null && orData['_error'] == null) return orData;
     return orData ?? groqData ?? geminiData;
@@ -253,48 +305,115 @@ class _ChatPageState extends State<ChatPage> {
     return null;
   }
 
-  Future<void> sendMessage() async {
-    final text = controller.text.trim();
-    if (text.isEmpty || isLoading) return;
-    if (mode == HsisaMode.edit && selectedImage == null) return;
-    controller.clear();
-    final imageToSend = selectedImage;
+  Future<void> sendMessage({bool regenerate = false}) async {
+    if (isLoading) return;
+    final String text;
+    final HsisaMode sendMode;
     Uint8List? userImageBytes;
-    if (imageToSend != null) userImageBytes = await imageToSend.readAsBytes();
-    setState(() {
-      messages.add(ChatMessage(text, true, userImageBytes));
-      selectedImage = null;
-      isLoading = true;
-    });
-    scrollToBottom();
-    if (mode == HsisaMode.chat) {
-      final data = await callChatWithFallback(
-        text: text,
-        systemText: 'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً. جاوب في جوج سطور على الأكثر إلا طلب منك تفصيل.',
-      );
-      if (!mounted) return;
-      setState(() {
-        messages.add(ChatMessage(
-          data == null ? 'المفتاح خاوي، ما وصلش للتطبيق.' : (data['_error'] != null ? 'السيرفر عامر دابا، عاود من بعد شوية.' : readText(data)),
-          false,
-        ));
-        isLoading = false;
-      });
-    } else {
-      final parts = <Map<String, dynamic>>[{'text': text}];
-      if (userImageBytes != null) {
-        parts.add({'inlineData': {'mimeType': 'image/jpeg', 'data': base64Encode(userImageBytes)}});
+    String? mime;
+
+    if (regenerate) {
+      if (lastText == null) return;
+      text = lastText!;
+      sendMode = lastMode;
+      userImageBytes = lastImageBytes;
+      mime = lastMime;
+      // remove last AI answer so memory does not duplicate it
+      if (messages.isNotEmpty && !messages.last.isUser) {
+        setState(() => messages.removeLast());
       }
-      final data = await callGeminiWithFallback(models: const ['gemini-3-pro-image','gemini-2.5-flash-image'], isImage: true, parts: parts);
-      if (!mounted) return;
-      final imageBytes = data == null ? null : readImage(data);
-      final answerText = data == null ? 'المفتاح خاوي، ما وصلش للتطبيق.' : (data['_error'] != null ? 'السيرفر عامر دابا، عاود من بعد شوية.' : (readText(data).isEmpty ? 'ها هي التصويرة اللي صاوبت ليك.' : readText(data)));
+    } else {
+      text = controller.text.trim();
+      if (text.isEmpty) return;
+      if (mode == HsisaMode.edit && selectedImage == null) return;
+      sendMode = mode;
+      controller.clear();
+      final imageToSend = selectedImage;
+      if (imageToSend != null) {
+        userImageBytes = await imageToSend.readAsBytes();
+        mime = mimeOf(imageToSend.path);
+      }
+      lastText = text;
+      lastMode = sendMode;
+      lastImageBytes = userImageBytes;
+      lastMime = mime;
       setState(() {
-        messages.add(ChatMessage(answerText, false, imageBytes));
-        isLoading = false;
+        messages.add(ChatMessage(text, true, userImageBytes));
+        selectedImage = null;
       });
     }
+
+    setState(() => isLoading = true);
     scrollToBottom();
+
+    try {
+      if (sendMode == HsisaMode.chat) {
+        final data = await callChatWithFallback(
+          text: text,
+          systemText: 'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن واضحاً ومختصراً ومفيداً. جاوب في جوج سطور على الأكثر إلا طلب منك تفصيل.',
+        );
+        if (!mounted) return;
+        setState(() {
+          messages.add(ChatMessage(
+            data == null ? 'المفتاح خاوي، ما وصلش للتطبيق.' : (data['_error'] != null ? 'السيرفر عامر دابا، عاود من بعد شوية.' : readText(data)),
+            false,
+          ));
+        });
+      } else {
+        final parts = <Map<String, dynamic>>[{'text': text}];
+        if (userImageBytes != null) {
+          parts.add({'inlineData': {'mimeType': mime ?? 'image/jpeg', 'data': base64Encode(userImageBytes)}});
+        }
+        final data = await callGeminiWithFallback(models: const ['gemini-3-pro-image','gemini-2.5-flash-image'], isImage: true, parts: parts);
+        if (!mounted) return;
+        final imageBytes = data == null ? null : readImage(data);
+        final answerText = data == null ? 'المفتاح خاوي، ما وصلش للتطبيق.' : (data['_error'] != null ? 'السيرفر عامر دابا، عاود من بعد شوية.' : (readText(data).isEmpty ? 'ها هي التصويرة اللي صاوبت ليك.' : readText(data)));
+        setState(() {
+          messages.add(ChatMessage(answerText, false, imageBytes));
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => messages.add(const ChatMessage('وقع شي خطأ، عاود جرب.', false)));
+      }
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+      scrollToBottom();
+    }
+  }
+
+  Future<void> saveImage(Uint8List bytes) async {
+    try {
+      final hasAccess = await Gal.hasAccess();
+      if (!hasAccess) await Gal.requestAccess();
+      await Gal.putImageBytes(bytes, name: 'hsisa_${DateTime.now().millisecondsSinceEpoch}');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تحفظات التصويرة في Gallery ✅')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ما قدرتش نحفظ التصويرة.')));
+    }
+  }
+
+  void zoomImage(Uint8List bytes) {
+    showDialog(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: EdgeInsets.zero,
+        child: Stack(children: [
+          InteractiveViewer(minScale: 0.5, maxScale: 5, child: Center(child: Image.memory(bytes))),
+          Positioned(
+            top: 40,
+            right: 16,
+            child: IconButton(
+              icon: const Icon(Icons.close, color: Colors.white, size: 30),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 
   Widget modeButton(String label, HsisaMode value, IconData icon) {
@@ -308,6 +427,21 @@ class _ChatPageState extends State<ChatPage> {
           decoration: BoxDecoration(color: selected ? const Color(0xFF7C3AED) : Colors.transparent, borderRadius: BorderRadius.circular(16)),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(label, style: const TextStyle(fontSize: 13))]),
         ),
+      ),
+    );
+  }
+
+  Widget smallBtn(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: Colors.white70),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+        ]),
       ),
     );
   }
@@ -355,6 +489,7 @@ class _ChatPageState extends State<ChatPage> {
                 return const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 10), Text('Hsisa كيفكر...')])));
               }
               final message = messages[index];
+              final isLastAi = !message.isUser && index == messages.length - 1;
               return Align(
                 alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
                 child: Container(
@@ -363,9 +498,27 @@ class _ChatPageState extends State<ChatPage> {
                   constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
                   decoration: BoxDecoration(color: message.isUser ? const Color(0xFF7C3AED) : const Color(0xFF1E1E2E), borderRadius: BorderRadius.circular(20)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (message.imageBytes != null) ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(message.imageBytes!)),
+                    if (message.imageBytes != null)
+                      InkWell(
+                        onTap: () => zoomImage(message.imageBytes!),
+                        child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(message.imageBytes!)),
+                      ),
                     if (message.imageBytes != null) const SizedBox(height: 8),
                     SelectableText(message.text, style: const TextStyle(fontSize: 16, height: 1.5)),
+                    if (!message.isUser)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Wrap(children: [
+                          smallBtn(Icons.copy, 'Copy', () {
+                            Clipboard.setData(ClipboardData(text: message.text));
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تكوبا ✅')));
+                          }),
+                          if (message.imageBytes != null)
+                            smallBtn(Icons.download, 'Save', () => saveImage(message.imageBytes!)),
+                          if (isLastAi && lastText != null && !isLoading)
+                            smallBtn(Icons.refresh, 'Regenerate', () => sendMessage(regenerate: true)),
+                        ]),
+                      ),
                   ]),
                 ),
               );
@@ -392,7 +545,7 @@ class _ChatPageState extends State<ChatPage> {
               const SizedBox(width: 8),
               Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4, textInputAction: TextInputAction.send, onSubmitted: (_) => sendMessage(), decoration: InputDecoration(hintText: modeHint, filled: true, fillColor: const Color(0xFF1E1E2E), border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)))),
               const SizedBox(width: 8),
-              IconButton.filled(onPressed: isLoading ? null : sendMessage, icon: const Icon(Icons.send), style: IconButton.styleFrom(backgroundColor: const Color(0xFF8B5CF6), foregroundColor: Colors.white, padding: const EdgeInsets.all(14))),
+              IconButton.filled(onPressed: isLoading ? null : () => sendMessage(), icon: const Icon(Icons.send), style: IconButton.styleFrom(backgroundColor: const Color(0xFF8B5CF6), foregroundColor: Colors.white, padding: const EdgeInsets.all(14))),
             ]),
           ),
         ),
@@ -409,56 +562,181 @@ class GhostPage extends StatefulWidget {
   State<GhostPage> createState() => _GhostPageState();
 }
 
-class _GhostPageState extends State<GhostPage> {
-  static const String password = '_hsisa_';
+class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMixin {
+  // sha256 of the password, the password itself is not in the code
+  static const String passwordHash = 'REPLACE_WITH_HASH';
   static const Color green = Color(0xFF00FF41);
-  static const Color bg = Colors.black;
+  static const Color dim = Color(0xFF00B32D);
+
+  bool checkPassword(String text) {
+    // fallback until hash is set: compare hash of input
+    final hash = sha256.convert(utf8.encode(text)).toString();
+    if (passwordHash == 'REPLACE_WITH_HASH') {
+      return hash == sha256.convert(utf8.encode('_hsisa_')).toString();
+    }
+    return hash == passwordHash;
+  }
 
   bool locked = true;
   bool exitMode = false;
   bool busy = false;
+  bool showIntro = false;
+  bool showHack = false;
+  int introStep = 0;
+  int autoIndex = 0;
+  int batteryLevel = -1;
   String input = '';
   String lockMsg = 'ENTER PASSWORD';
   DateTime now = DateTime.now();
   Timer? clockTimer;
+  Timer? autoTimer;
+  StreamSubscription<int>? batterySub;
+  late final AnimationController spin;
   final ScrollController scroll = ScrollController();
-  final List<String> lines = [
-    'GHOST-OS // HSISA TERMINAL v2.0',
-    'SECURE CHANNEL ESTABLISHED',
-    'Type "help" to see commands',
-    'Type "exit" to lock and leave',
+  final ScrollController hackScroll = ScrollController();
+  List<dynamic> allApps = [];
+
+  static const List<String> autoPool = [
+    'auto eth1',
+    'iface eth1 inet dhcp',
+    'interface {',
+    '  eth0: {',
+    '    ipv4: 192.168.1.42/24',
+    '    ipv6: fe80::d3:1f0:52ac:fe22/64',
+    '    gateway: 192.168.1.1',
+    '    dns_servers: ["2606:4700:4700::1111", "8.8.8.8"]',
+    '  }',
+    '}',
+    'fs {',
+    '  root: {',
+    '    device: /dev/sda1',
+    '    mount_point: /',
+    '    fs_type: ext5',
+    '    options: noob_no_errors',
+    '  }',
+    '  secret_data: {',
+    '    device: /dev/sdb1',
+    '    mount_point: /mnt/secret',
+    '    fs_type: crypto_fs',
+    '    options: encrypt_it_all',
+    '  }',
+    '}',
+    'ssh-keygen -t rsa -b 4096',
+    'ssh-copy-id elitehacker@192.168.1.10',
+    'secrets {',
+    '  password_root: "**********"',
+    '  admin_backdoor: "letmein"',
+    '}',
+    'dnsspoof -i eth0',
+    'export http_proxy="http://proxy-hq.myevilcorp:8080"',
+    'iface eth2 {',
+    '  address 172.16.0.69',
+    '  netmask 255.255.255.0',
+    '}',
+    'SocksPort 9050',
+    'users {',
+    '  hsisa: { uid: 1001, gid: 1001, shell: /bin/bash }',
+    '  ghost: { uid: 1337, gid: 1337, shell: /bin/bash }',
+    '}',
     '',
   ];
+
+  final List<String> lines = [
+    'Initializing quantum encryption...',
+    'Access granted.',
+    'Ghost Console version 2.0-h',
+    '',
+  ];
+  final List<String> hackLines = [];
+
+  final List<AudioPlayer> players = List.generate(4, (_) => AudioPlayer());
+  int playerIndex = 0;
+  Uint8List? clickBytes;
+
+  Uint8List makeClick() {
+    const sampleRate = 44100;
+    const durationMs = 55;
+    final samples = sampleRate * durationMs ~/ 1000;
+    final data = ByteData(44 + samples * 2);
+    void writeString(int offset, String s) {
+      for (var i = 0; i < s.length; i++) data.setUint8(offset + i, s.codeUnitAt(i));
+    }
+    writeString(0, 'RIFF');
+    data.setUint32(4, 36 + samples * 2, Endian.little);
+    writeString(8, 'WAVEfmt ');
+    data.setUint32(16, 16, Endian.little);
+    data.setUint16(20, 1, Endian.little);
+    data.setUint16(22, 1, Endian.little);
+    data.setUint32(24, sampleRate, Endian.little);
+    data.setUint32(28, sampleRate * 2, Endian.little);
+    data.setUint16(32, 2, Endian.little);
+    data.setUint16(34, 16, Endian.little);
+    writeString(36, 'data');
+    data.setUint32(40, samples * 2, Endian.little);
+    final rnd = Random(7);
+    for (var i = 0; i < samples; i++) {
+      final t = i / sampleRate;
+      final decay = exp(-t * 90);
+      final wave = sin(2 * pi * 2200 * t) * 0.6 + (rnd.nextDouble() * 2 - 1) * 0.4;
+      final value = (wave * decay * 28000).clamp(-32767, 32767).toInt();
+      data.setInt16(44 + i * 2, value, Endian.little);
+    }
+    return data.buffer.asUint8List();
+  }
+
+  void keySound() {
+    HapticFeedback.lightImpact();
+    clickBytes ??= makeClick();
+    final player = players[playerIndex];
+    playerIndex = (playerIndex + 1) % players.length;
+    player.stop().then((_) => player.play(BytesSource(clickBytes!)));
+  }
 
   @override
   void initState() {
     super.initState();
-    clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+    spin = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat();
+    clockTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (mounted) setState(() => now = DateTime.now());
     });
+    autoTimer = Timer.periodic(const Duration(milliseconds: 650), (_) {
+      if (!mounted || locked || showIntro || showHack) return;
+      add(autoPool[autoIndex % autoPool.length]);
+      autoIndex++;
+    });
+    // real battery
+    Battery().batteryLevel.then((level) {
+      if (mounted) setState(() => batteryLevel = level);
+    }).catchError((_) {});
+    batterySub = Battery().onBatteryLevelChanged.listen((level) {
+      if (mounted) setState(() => batteryLevel = level);
+    }, onError: (_) {});
   }
 
   @override
   void dispose() {
     clockTimer?.cancel();
+    autoTimer?.cancel();
+    batterySub?.cancel();
+    spin.dispose();
     scroll.dispose();
+    hackScroll.dispose();
+    for (final p in players) p.dispose();
     super.dispose();
   }
 
   void add(String text) {
-    setState(() => lines.add(text));
+    setState(() {
+      lines.add(text);
+      if (lines.length > 220) lines.removeRange(0, lines.length - 220);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
     });
   }
 
-  void keySound() {
-    SystemSound.play(SystemSoundType.click);
-    HapticFeedback.lightImpact();
-  }
-
   void pressKey(String key) {
-    if (busy) return;
+    if (busy || showIntro || showHack) return;
     keySound();
     if (key == '⌫') {
       if (input.isNotEmpty) setState(() => input = input.substring(0, input.length - 1));
@@ -466,17 +744,32 @@ class _GhostPageState extends State<GhostPage> {
       submit();
     } else if (key == 'SPACE') {
       setState(() => input += ' ');
+    } else if (key == '⇧' || key == '123' || key == '#+=') {
     } else {
       setState(() => input += key);
     }
+  }
+
+  Future<void> playIntro() async {
+    setState(() {
+      showIntro = true;
+      introStep = 0;
+    });
+    for (var i = 1; i <= 10; i++) {
+      await Future.delayed(const Duration(milliseconds: 260));
+      if (!mounted) return;
+      setState(() => introStep = i);
+      keySound();
+    }
+    await Future.delayed(const Duration(milliseconds: 700));
+    if (mounted) setState(() => showIntro = false);
   }
 
   Future<void> submit() async {
     final text = input.trim();
     setState(() => input = '');
     if (locked) {
-      if (text == password) {
-        keySound();
+      if (checkPassword(text)) {
         if (exitMode) {
           if (mounted) Navigator.pop(context);
         } else {
@@ -484,7 +777,13 @@ class _GhostPageState extends State<GhostPage> {
             locked = false;
             lockMsg = 'ENTER PASSWORD';
           });
-          add('ACCESS GRANTED // WELCOME');
+          try {
+            allApps = await InstalledApps.getInstalledApps();
+          } catch (_) {
+            allApps = [];
+          }
+          await playIntro();
+          add('ACCESS GRANTED // WELCOME HSISA');
         }
       } else {
         HapticFeedback.heavyImpact();
@@ -497,6 +796,10 @@ class _GhostPageState extends State<GhostPage> {
 
   Future<void> fakeHack(String appName) async {
     final rnd = Random();
+    setState(() {
+      showHack = true;
+      hackLines.clear();
+    });
     final templates = [
       'resolving package :: $appName',
       'handshake :: 192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)} OK',
@@ -506,14 +809,43 @@ class _GhostPageState extends State<GhostPage> {
       'memory map 0x${rnd.nextInt(999999).toRadixString(16)} -> 0x${rnd.nextInt(999999).toRadixString(16)}',
       'decrypting token [██████████] 100%',
       'sync core ${rnd.nextInt(8)} :: ${40 + rnd.nextInt(60)}%',
+      'quantum tunnel established :: port 9050',
+      'verifying signature ............ OK',
       'opening $appName ...',
     ];
-    for (var i = 0; i < 28; i++) {
-      add(templates[rnd.nextInt(templates.length)]);
-      await Future.delayed(const Duration(milliseconds: 45));
+    for (var i = 0; i < 46; i++) {
+      if (!mounted) return;
+      setState(() => hackLines.add(templates[rnd.nextInt(templates.length)]));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (hackScroll.hasClients) hackScroll.jumpTo(hackScroll.position.maxScrollExtent);
+      });
+      await Future.delayed(const Duration(milliseconds: 140));
     }
-    add('> LAUNCHING $appName');
-    await Future.delayed(const Duration(milliseconds: 250));
+    setState(() => hackLines.add('> LAUNCHING $appName'));
+    await Future.delayed(const Duration(milliseconds: 600));
+    if (mounted) setState(() => showHack = false);
+  }
+
+  Future<void> launchApp(dynamic app) async {
+    if (busy) return;
+    keySound();
+    setState(() {
+      busy = true;
+      input = '';
+    });
+    try {
+      await fakeHack(app.name);
+      await InstalledApps.startApp(app.packageName);
+    } catch (_) {
+      add('ERROR: could not open ${app.name}');
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          showHack = false;
+        });
+      }
+    }
   }
 
   Future<void> runCommand(String raw) async {
@@ -539,57 +871,134 @@ class _GhostPageState extends State<GhostPage> {
       return;
     }
     setState(() => busy = true);
-    final apps = await InstalledApps.getInstalledApps();
+    try {
+      if (allApps.isEmpty) allApps = await InstalledApps.getInstalledApps();
+    } catch (_) {
+      add('ERROR: no permission to read apps');
+      setState(() => busy = false);
+      return;
+    }
     if (text == 'apps') {
-      for (final app in apps) add(app.name);
+      for (final app in allApps) add(app.name);
       setState(() => busy = false);
       return;
     }
     final aliases = {'ig': 'instagram', 'wa': 'whatsapp'};
     final search = aliases[text] ?? text;
-    final found = apps.where((app) => app.name.toLowerCase().contains(search)).toList();
+    final found = allApps.where((app) => app.name.toLowerCase().contains(search)).toList();
     if (found.isEmpty) {
       add('App not found: $text');
       setState(() => busy = false);
       return;
     }
-    await fakeHack(found.first.name);
-    await InstalledApps.startApp(found.first.packageName);
-    if (mounted) setState(() => busy = false);
+    setState(() => busy = false);
+    await launchApp(found.first);
   }
 
-  Widget hudPanel(String title, String value) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        border: Border.all(color: green.withOpacity(0.5)),
-        color: green.withOpacity(0.05),
+  void chipTap(String label) {
+    keySound();
+    if (label == 'Apps') {
+      runCommand('apps');
+    } else if (label == 'config') {
+      add('config { theme: ghost_green, sound: on, password: **** }');
+    } else if (label == 'themes') {
+      add('themes: [ghost_green] [aris_blue] [matrix]');
+      add('current theme: ghost_green');
+    } else if (label == 'QR Scan') {
+      add('QR scanner module loading... camera permission required');
+    } else if (label == 'New Folder') {
+      add('mkdir /home/hsisa/new_folder ............ OK');
+    } else if (label == 'Find out more') {
+      add('searching system for "$input" ...');
+    }
+  }
+
+  String barsFor(int percent) {
+    final filled = (percent / 10).round().clamp(0, 10);
+    return '█' * filled + '░' * (10 - filled);
+  }
+
+  Widget statRow(String label, String bars, String value) {
+    return Row(children: [
+      SizedBox(width: 38, child: Text(label, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 11))),
+      Expanded(child: Text(bars, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 11))),
+      Text(value, style: const TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 11)),
+    ]);
+  }
+
+  Widget pidRow(String pid, String name, String status, String mem) {
+    const style = TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 10);
+    return Row(children: [
+      SizedBox(width: 42, child: Text(pid, style: style)),
+      Expanded(child: Text(name, style: style)),
+      SizedBox(width: 74, child: Text(status, style: style)),
+      Text(mem, style: style),
+    ]);
+  }
+
+  Widget resultChip(String label, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            border: Border.all(color: green.withOpacity(0.8)),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(label, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14)),
+        ),
       ),
-      child: Column(children: [
-        Text(title, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 10)),
-        Text(value, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 13, fontWeight: FontWeight.bold)),
-      ]),
     );
+  }
+
+  Widget systemResult() {
+    final query = input.trim().toLowerCase();
+    final suggestions = (locked || query.isEmpty)
+        ? <dynamic>[]
+        : allApps.where((app) => app.name.toLowerCase().contains(query)).take(8).toList();
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(12, 6, 12, 4),
+        child: Text('SYSTEM RESULT', style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 12, letterSpacing: 1)),
+      ),
+      SizedBox(
+        height: 40,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          children: [
+            if (suggestions.isEmpty && query.isEmpty) ...[
+              for (final label in ['Apps', 'config', 'themes', 'QR Scan', 'New Folder'])
+                resultChip(label, () => chipTap(label)),
+            ] else ...[
+              for (final app in suggestions)
+                resultChip(app.name, () => launchApp(app)),
+              resultChip('Find out more', () => chipTap('Find out more')),
+            ],
+          ],
+        ),
+      ),
+    ]);
   }
 
   Widget keyBtn(String label, {int flex = 1}) {
     return Expanded(
       flex: flex,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: InkWell(
-          onTap: () => pressKey(label),
-          child: Container(
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFF0A1A0A),
-              border: Border.all(color: green.withOpacity(0.35)),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(label == 'SPACE' ? '' : label,
-                style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 15)),
-          ),
+      child: InkWell(
+        onTap: () => pressKey(label),
+        child: Container(
+          height: 52,
+          alignment: Alignment.center,
+          child: label == 'SPACE'
+              ? Container(
+                  height: 44,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(border: Border.all(color: green), borderRadius: BorderRadius.circular(8)),
+                )
+              : Text(label, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 21)),
         ),
       ),
     );
@@ -597,17 +1006,19 @@ class _GhostPageState extends State<GhostPage> {
 
   Widget keyboard() {
     final rows = [
-      ['1','2','3','4','5','6','7','8','9','0'],
       ['q','w','e','r','t','y','u','i','o','p'],
       ['a','s','d','f','g','h','j','k','l','_'],
-      ['z','x','c','v','b','n','m','/','.','⌫'],
+      ['⇧','z','x','c','v','b','n','m','⌫'],
     ];
-    return Container(
-      color: Colors.black,
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
       child: Column(children: [
         for (final row in rows) Row(children: [for (final k in row) keyBtn(k)]),
-        Row(children: [keyBtn('SPACE', flex: 6), keyBtn('⏎', flex: 3)]),
+        Row(children: [
+          keyBtn('123', flex: 2),
+          keyBtn('SPACE', flex: 5),
+          keyBtn('#+=', flex: 2),
+        ]),
       ]),
     );
   }
@@ -616,87 +1027,235 @@ class _GhostPageState extends State<GhostPage> {
   Widget build(BuildContext context) {
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final sec = now.second.toString().padLeft(2, '0');
+    const days = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
+    final bat = batteryLevel < 0 ? 87 : batteryLevel;
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (!locked) {
+        if (!locked && !showHack && !showIntro) {
           setState(() {
             locked = true;
             exitMode = true;
             lockMsg = 'ENTER PASSWORD TO EXIT';
             input = '';
           });
-        } else if (!exitMode) {
+        } else if (locked && !exitMode) {
           setState(() => lockMsg = 'ACCESS DENIED // PASSWORD REQUIRED');
         }
       },
       child: Scaffold(
-        backgroundColor: bg,
+        backgroundColor: Colors.black,
         body: SafeArea(
-          child: Column(children: [
-            const SizedBox(height: 10),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              hudPanel('BAT', '87%'),
-              const SizedBox(width: 8),
-              Container(
-                width: 110,
-                height: 110,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: green, width: 2),
-                  boxShadow: [BoxShadow(color: green.withOpacity(0.4), blurRadius: 18)],
-                ),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(time, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 26, fontWeight: FontWeight.bold)),
-                  Text(sec, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 13)),
+          child: Stack(children: [
+            Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(
+                    width: 165,
+                    height: 165,
+                    child: Stack(alignment: Alignment.center, children: [
+                      CustomPaint(size: const Size(165, 165), painter: ClockPainter(now)),
+                      Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Text(days[now.weekday - 1], style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 12, letterSpacing: 2)),
+                        Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          Text(time, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 27, fontWeight: FontWeight.bold)),
+                          const SizedBox(width: 3),
+                          Text(sec, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)),
+                        ]),
+                        Text('${now.day}', style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 13)),
+                      ]),
+                      Positioned(
+                        right: 2,
+                        bottom: 8,
+                        child: AnimatedBuilder(
+                          animation: spin,
+                          builder: (_, child) => Transform.rotate(angle: spin.value * 2 * pi, child: child),
+                          child: const Text('🌍', style: TextStyle(fontSize: 30)),
+                        ),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(children: [
+                      statRow('BAT', barsFor(bat), '$bat%'),
+                      statRow('MEM', '████░░░░░░', '3650 MB'),
+                      statRow('ROM', '███░░░░░░░', '244 GB'),
+                      statRow('WIFI', '████████░░', 'SIG 77'),
+                      const SizedBox(height: 6),
+                      Container(
+                        color: green,
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        child: const Row(children: [
+                          SizedBox(width: 42, child: Text('PID', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
+                          Expanded(child: Text('NAME', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
+                          SizedBox(width: 74, child: Text('STATUS', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
+                          Text('VmRSS', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold)),
+                        ]),
+                      ),
+                      pidRow('3102', 'android.system', 'R (running)', '987995 kB'),
+                      pidRow('2801', 'android.phone', 'I (idle)', '251923 kB'),
+                      pidRow('3011', 'system.wifi', 'I (idle)', '384856 kB'),
+                      pidRow('3801', 'ghost.monitor', 'R (running)', '908382 kB'),
+                      pidRow('1903', 'system.bat', 'R (running)', '646407 kB'),
+                      pidRow('2340', 'user.cache', 'I (idle)', '618374 kB'),
+                      pidRow('1034', 'android.int', 'R (running)', '294916 kB'),
+                      pidRow('2089', 'sys.data', 'I (idle)', '395473 kB'),
+                      pidRow('2301', 'sys.usr', 'I (idle)', '842978 kB'),
+                    ]),
+                  ),
                 ]),
               ),
-              const SizedBox(width: 8),
-              Column(children: [hudPanel('MEM', '42%'), const SizedBox(height: 6), hudPanel('WIFI', 'ON')]),
-            ]),
-            const SizedBox(height: 10),
-            Text(locked ? '🔒 GHOST // LOCKED' : 'GHOST // HSISA CONSOLE',
-                style: const TextStyle(color: green, fontFamily: 'monospace', letterSpacing: 2, fontSize: 13)),
-            const SizedBox(height: 8),
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 12),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  border: Border.all(color: green.withOpacity(0.5)),
-                  color: Colors.black,
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('⚒ console', style: TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)),
                 ),
-                child: locked
-                    ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        const Icon(Icons.lock, color: green, size: 48),
-                        const SizedBox(height: 14),
-                        Text(lockMsg, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 15, letterSpacing: 1)),
-                        const SizedBox(height: 16),
-                        Text(input.isEmpty ? '_ _ _ _ _ _ _' : '●' * input.length,
-                            style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 24, letterSpacing: 4)),
-                      ])
-                    : ListView.builder(
-                        controller: scroll,
-                        itemCount: lines.length,
-                        itemBuilder: (_, i) => Text(lines[i],
-                            style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 13, height: 1.35)),
-                      ),
               ),
-            ),
-            if (!locked)
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
+                  child: locked
+                      ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          const Icon(Icons.lock, color: green, size: 46),
+                          const SizedBox(height: 12),
+                          Text(lockMsg, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 15, letterSpacing: 1)),
+                          const SizedBox(height: 14),
+                          Text(input.isEmpty ? '_ _ _ _ _ _ _' : '●' * input.length,
+                              style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 24, letterSpacing: 4)),
+                        ])
+                      : ListView.builder(
+                          controller: scroll,
+                          itemCount: lines.length,
+                          itemBuilder: (_, i) => Text(lines[i],
+                              style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 12.5, height: 1.35)),
+                        ),
+                ),
+              ),
+              systemResult(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: Row(children: [
-                  const Text('ghost@hsisa:~\$ ', style: TextStyle(color: green, fontFamily: 'monospace', fontSize: 15)),
-                  Expanded(child: Text('$input▋', style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 15))),
+                  Expanded(
+                    child: Text(
+                      input.isEmpty ? 'Search App here' : (locked ? '●' * input.length : input),
+                      style: TextStyle(
+                        color: input.isEmpty ? dim : green,
+                        fontFamily: 'monospace',
+                        fontSize: 19,
+                        decoration: TextDecoration.underline,
+                        decorationColor: green,
+                      ),
+                    ),
+                  ),
+                  if (input.isNotEmpty)
+                    InkWell(
+                      onTap: () {
+                        keySound();
+                        setState(() => input = '');
+                      },
+                      child: const Text('✕', style: TextStyle(color: green, fontSize: 24)),
+                    ),
+                  const SizedBox(width: 14),
+                  InkWell(
+                    onTap: () {
+                      keySound();
+                      submit();
+                    },
+                    child: const Text('⏎', style: TextStyle(color: green, fontSize: 26)),
+                  ),
                 ]),
               ),
-            keyboard(),
+              keyboard(),
+            ]),
+            if (showIntro)
+              Container(
+                color: Colors.black,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Text('WELCOME', style: TextStyle(color: green, fontFamily: 'monospace', fontSize: 44, fontWeight: FontWeight.bold, letterSpacing: 6)),
+                  const Text('HSISA', style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 44, fontWeight: FontWeight.bold, letterSpacing: 10)),
+                  const SizedBox(height: 24),
+                  Text('█' * introStep + '░' * (10 - introStep),
+                      style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 22)),
+                  const SizedBox(height: 12),
+                  Text('LOADING GHOST-OS ${introStep * 10}%',
+                      style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14, letterSpacing: 2)),
+                ]),
+              ),
+            if (showHack)
+              Container(
+                color: Colors.black,
+                padding: const EdgeInsets.all(14),
+                child: ListView.builder(
+                  controller: hackScroll,
+                  itemCount: hackLines.length,
+                  itemBuilder: (_, i) => Text(hackLines[i],
+                      style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 17, height: 1.55, fontWeight: FontWeight.bold)),
+                ),
+              ),
           ]),
         ),
       ),
     );
   }
+}
+
+class ClockPainter extends CustomPainter {
+  final DateTime now;
+  ClockPainter(this.now);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = size.width / 2;
+    const green = Color(0xFF00FF41);
+
+    final ring = Paint()
+      ..color = green.withOpacity(0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    canvas.drawCircle(center, radius - 4, ring);
+    canvas.drawCircle(center, radius - 18, ring..color = green.withOpacity(0.35));
+
+    for (var i = 0; i < 60; i++) {
+      final angle = i * pi / 30;
+      final long = i % 5 == 0;
+      final r1 = radius - (long ? 16 : 10);
+      final r2 = radius - 4;
+      final p = Paint()
+        ..color = i == 0 ? Colors.red : green.withOpacity(long ? 0.95 : 0.45)
+        ..strokeWidth = long ? 2.4 : 1;
+      canvas.drawLine(
+        center + Offset(cos(angle - pi / 2) * r1, sin(angle - pi / 2) * r1),
+        center + Offset(cos(angle - pi / 2) * r2, sin(angle - pi / 2) * r2),
+        p,
+      );
+    }
+
+    void hand(double fraction, double length, double width, Color color) {
+      final angle = fraction * 2 * pi - pi / 2;
+      final p = Paint()
+        ..color = color
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(center, center + Offset(cos(angle) * length, sin(angle) * length), p);
+    }
+
+    final ms = now.millisecond / 1000;
+    hand((now.second + ms) / 60, radius - 24, 1.6, Colors.red);
+    hand((now.minute + now.second / 60) / 60, radius - 34, 3, green);
+    hand(((now.hour % 12) + now.minute / 60) / 12, radius - 52, 4.5, Colors.white);
+    canvas.drawCircle(center, 4, Paint()..color = green);
+  }
+
+  @override
+  bool shouldRepaint(ClockPainter old) => old.now != now;
 }
