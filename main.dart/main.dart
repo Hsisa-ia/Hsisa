@@ -17,15 +17,47 @@ const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 const String groqApiKey = String.fromEnvironment('GROQ_API_KEY');
 const String openRouterApiKey = String.fromEnvironment('OPENROUTER_API_KEY');
 
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+bool ghostArmed = false;
+const MethodChannel homeChannel = MethodChannel('hsisa/home');
+
 void main() {
   runApp(const HsisaApp());
 }
 
-class HsisaApp extends StatelessWidget {
+class HsisaApp extends StatefulWidget {
   const HsisaApp({super.key});
+  @override
+  State<HsisaApp> createState() => _HsisaAppState();
+}
+
+class _HsisaAppState extends State<HsisaApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && ghostArmed) {
+      navigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const GhostPage()),
+        (route) => false,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'Hsisa',
       theme: ThemeData.dark().copyWith(
@@ -423,10 +455,7 @@ class _ChatPageState extends State<ChatPage> {
         actions: [
           IconButton(
             icon: const Icon(Icons.terminal, color: Color(0xFFA855F7)),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const GhostPage()),
-            ),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GhostPage())),
           ),
         ],
         title: const Row(children: [
@@ -547,6 +576,7 @@ class _GhostPageState extends State<GhostPage> {
   bool exitMode = false;
   bool busy = false;
   bool showIntro = false;
+  int introPhase = 0;
   int autoIndex = 0;
   int matrixTick = 0;
   String input = '';
@@ -691,6 +721,16 @@ class _GhostPageState extends State<GhostPage> {
     });
   }
 
+  void addMany(List<String> newLines) {
+    setState(() {
+      lines.addAll(newLines);
+      if (lines.length > 900) lines.removeRange(0, lines.length - 900);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+    });
+  }
+
   void pressKey(String key) {
     if (busy || showIntro) return;
     keySound();
@@ -698,7 +738,6 @@ class _GhostPageState extends State<GhostPage> {
       if (input.isNotEmpty) setState(() => input = input.substring(0, input.length - 1));
     } else if (key == '⏎') {
       submit();
-      return;
     } else if (key == 'SPACE') {
       setState(() => input += ' ');
     } else if (key == '⇧' || key == '123' || key == '#+=') {
@@ -706,53 +745,56 @@ class _GhostPageState extends State<GhostPage> {
     } else {
       setState(() => input += key);
     }
-    if (!locked && key.length == 1) {
-      final code = key.codeUnitAt(0);
-      add('> key [$key] 0x${code.toRadixString(16)} :: signal ${40 + Random().nextInt(60)}% :: buffer "$input"');
-    }
   }
 
   Future<void> playIntro() async {
     setState(() {
       showIntro = true;
+      introPhase = 0;
       introLines.clear();
     });
     final boot = <String>[
-      'Initializing quantum encryption...',
-      'Access granted.',
-      'Running decryption algorithm...',
-      'Bypassing firewall ............ OK',
-      'Loading ghost modules ............ OK',
-      'Initializing completed.',
-      'Ghost Console version 2.0-h',
-      '',
-      'users {',
-      '  hsisa: {',
-      '    uid: 1001',
-      '    gid: 1001',
-      '    home: /home/hsisa',
-      '    shell: /bin/bash',
-      '  }',
-      '  ghost: {',
-      '    uid: 1337',
-      '    gid: 1337',
-      '    home: /home/ghost',
-      '    shell: /bin/bash',
-      '  }',
-      '}',
-      '',
-      'ghost@hsisa:~\$ _',
+      '[    0.000000] GHOST-UI kernel 6.6.6-hsisa booting',
+      '[    0.012431] CPU0: quantum core detected',
+      '[    0.024118] Memory: 8192MB available',
+      '[    0.031902] PCI: probing devices...',
+      '[    0.045667] eth0: link up 1000Mbps full duplex',
+      '[    0.058201] wlan0: associated, signal -42 dBm',
+      '[    0.071334] EXT4-fs (sda1): mounted filesystem',
+      '[    0.089112] crypto_fs: secret volume unlocked',
+      '[    0.102540] Loading module ghost_console.ko',
+      '[    0.118773] Loading module keyboard_hack.ko',
+      '[    0.134209] Loading module app_launcher.ko',
+      '[    0.149881] systemd[1]: Started Ghost Display Manager',
+      '[    0.163402] systemd[1]: Reached target Graphical Interface',
+      '[    0.178990] tor[1337]: Bootstrapped 100% (done)',
+      '[    0.192341] ssh: listening on port 22',
+      '[    0.207665] firewall: rules loaded, 0 dropped',
+      '[    0.221018] matrix: rendering rain... OK',
+      '[    0.236554] clock: synchronized',
+      '[    0.251207] user hsisa authenticated',
+      '[    0.268431] Starting GHOST-UI session...',
     ];
-    for (final line in boot) {
+    for (var i = 0; i < boot.length; i += 2) {
       if (!mounted) return;
-      setState(() => introLines.add(line));
+      setState(() {
+        introLines.add(boot[i]);
+        if (i + 1 < boot.length) introLines.add(boot[i + 1]);
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (introScroll.hasClients) introScroll.jumpTo(introScroll.position.maxScrollExtent);
       });
       keySound();
-      await Future.delayed(const Duration(milliseconds: 170));
+      await Future.delayed(const Duration(milliseconds: 90));
     }
-    await Future.delayed(const Duration(milliseconds: 700));
+    await Future.delayed(const Duration(milliseconds: 400));
+    if (!mounted) return;
+    setState(() => introPhase = 1);
+    keySound();
+    await Future.delayed(const Duration(milliseconds: 1300));
+    if (!mounted) return;
+    setState(() => introPhase = 2);
+    await Future.delayed(const Duration(milliseconds: 1600));
     if (mounted) setState(() => showIntro = false);
   }
 
@@ -762,12 +804,22 @@ class _GhostPageState extends State<GhostPage> {
     if (locked) {
       if (checkPassword(text)) {
         if (exitMode) {
-          if (mounted) Navigator.pop(context);
+          ghostArmed = false;
+          try { await homeChannel.invokeMethod('openHomeSettings'); } catch (_) {}
+          if (mounted) {
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const ChatPage()),
+              (route) => false,
+            );
+          }
         } else {
+          ghostArmed = true;
           setState(() {
             locked = false;
             lockMsg = 'ENTER PASSWORD';
             showIntro = true;
+            introPhase = 0;
             introLines.clear();
           });
           try {
@@ -775,6 +827,7 @@ class _GhostPageState extends State<GhostPage> {
           } catch (_) {
             allApps = [];
           }
+          try { await homeChannel.invokeMethod('requestHome'); } catch (_) {}
           await playIntro();
         }
       } else {
@@ -868,13 +921,15 @@ class _GhostPageState extends State<GhostPage> {
       'opening $appName ...',
     ];
     add('----- LAUNCH SEQUENCE x7 :: $appName -----');
-    for (var i = 0; i < 700; i++) {
+    final watch = Stopwatch()..start();
+    for (var i = 0; i < 100; i++) {
       if (!mounted) return;
-      add(templates[rnd.nextInt(templates.length)]);
-      await Future.delayed(const Duration(milliseconds: 14));
+      addMany(List.generate(7, (_) => templates[rnd.nextInt(templates.length)]));
+      final target = (i + 1) * 100;
+      final wait = target - watch.elapsedMilliseconds;
+      if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
     }
     add('> LAUNCHING $appName');
-    await Future.delayed(const Duration(milliseconds: 300));
   }
 
   Future<void> launchApp(dynamic app) async {
@@ -948,9 +1003,7 @@ class _GhostPageState extends State<GhostPage> {
         } else {
           lastGenerated = result;
           add('----- GENERATED CODE -----');
-          for (final line in result.split('\n')) {
-            add(line);
-          }
+          addMany(result.split('\n'));
           add('----- END -----');
           add('Type /copy to copy this code');
         }
@@ -970,7 +1023,7 @@ class _GhostPageState extends State<GhostPage> {
       return;
     }
     if (lower == 'apps') {
-      for (final app in allApps) add(app.name);
+      addMany(allApps.map((a) => a.name.toString()).toList());
       setState(() => busy = false);
       return;
     }
@@ -1152,6 +1205,55 @@ class _GhostPageState extends State<GhostPage> {
     );
   }
 
+  Widget introScreen() {
+    if (introPhase == 0) {
+      return Container(
+        color: Colors.black,
+        padding: const EdgeInsets.fromLTRB(18, 60, 18, 18),
+        child: ListView.builder(
+          controller: introScroll,
+          itemCount: introLines.length,
+          itemBuilder: (_, i) => Text(introLines[i],
+              style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 11, height: 1.35)),
+        ),
+      );
+    }
+    if (introPhase == 1) {
+      return Container(
+        color: Colors.black,
+        alignment: Alignment.center,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border.all(color: Colors.white, width: 1.6),
+            boxShadow: [BoxShadow(color: purple.withOpacity(0.6), blurRadius: 24)],
+          ),
+          child: const Text('GHOST-UI',
+              style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        ),
+      );
+    }
+    return Container(
+      color: Colors.black,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 60, end: 280),
+        duration: const Duration(milliseconds: 900),
+        curve: Curves.easeOut,
+        builder: (_, height, child) => Container(
+          width: double.infinity,
+          height: height,
+          decoration: BoxDecoration(border: Border.all(color: Colors.white70)),
+          alignment: Alignment.center,
+          child: child,
+        ),
+        child: const Text('Welcome back, hsisa',
+            style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -1292,17 +1394,7 @@ class _GhostPageState extends State<GhostPage> {
               ),
               keyboard(),
             ]),
-            if (showIntro)
-              Container(
-                color: Colors.black,
-                padding: const EdgeInsets.fromLTRB(18, 40, 18, 18),
-                child: ListView.builder(
-                  controller: introScroll,
-                  itemCount: introLines.length,
-                  itemBuilder: (_, i) => Text(introLines[i],
-                      style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 14, height: 1.5)),
-                ),
-              ),
+            if (showIntro) Positioned.fill(child: introScreen()),
           ]),
         ),
       ),
