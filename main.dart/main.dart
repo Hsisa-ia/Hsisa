@@ -456,7 +456,11 @@ class _GhostPageState extends State<GhostPage> {
   Future<void> launchApp(dynamic app) async {
     if (busy) return;
     keySound(); setState(() { busy = true; input = ''; });
-    try { await fakeHack(app.name); await InstalledApps.startApp(app.packageName); }
+    try {
+      await fakeHack(app.name);
+      try { await homeChannel.invokeMethod('allowOnce', {'package': app.packageName}); } catch (_) {}
+      await InstalledApps.startApp(app.packageName);
+    }
     catch (_) { add('ERROR: could not open ${app.name}'); }
     finally { if (mounted) setState(() => busy = false); }
   }
