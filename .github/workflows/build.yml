@@ -33,7 +33,7 @@ jobs:
 
       - name: Add packages
         working-directory: app
-        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player
+        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image
 
       - name: Add new app icon
         working-directory: app
@@ -65,7 +65,7 @@ jobs:
           python3 -c "
           path = 'app/android/app/src/main/AndroidManifest.xml'
           text = open(path).read()
-          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <application', 1)
+          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n    <application', 1)
           home_filter = '''<intent-filter>
                       <action android:name=\"android.intent.action.MAIN\"/>
                       <category android:name=\"android.intent.category.HOME\"/>
@@ -107,11 +107,11 @@ jobs:
           import android.media.AudioManager
           import android.os.Build
           import android.provider.Settings
-          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.android.FlutterFragmentActivity
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
 
-          class MainActivity : FlutterActivity() {
+          class MainActivity : FlutterFragmentActivity() {
               private var pendingResult: MethodChannel.Result? = null
               private var flashOn = false
 
