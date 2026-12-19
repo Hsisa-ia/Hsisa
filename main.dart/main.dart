@@ -8,6 +8,7 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:installed_apps/installed_apps.dart';
@@ -17,6 +18,7 @@ const groqApiKey = String.fromEnvironment('GROQ_API_KEY');
 const openRouterApiKey = String.fromEnvironment('OPENROUTER_API_KEY');
 final navigatorKey = GlobalKey<NavigatorState>();
 bool ghostArmed = false;
+bool sessionUnlocked = false;
 const homeChannel = MethodChannel('hsisa/home');
 
 void main() => runApp(const HsisaApp());
@@ -33,7 +35,8 @@ class _HsisaAppState extends State<HsisaApp> with WidgetsBindingObserver {
     if (s != AppLifecycleState.resumed) return;
     var pending = false;
     try { pending = await homeChannel.invokeMethod<bool>('consumeLock') ?? false; } catch (_) {}
-    if (ghostArmed || pending) {
+    if (pending) {
+      sessionUnlocked = false;
       navigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const GhostPage()), (r) => false);
     }
@@ -294,8 +297,8 @@ class GhostPage extends StatefulWidget {
 class _GhostPageState extends State<GhostPage> {
   static const purple = Color(0xFFA855F7);
   static const dim = Color(0xFF7C3AED);
-  bool locked = true, exitMode = false, busy = false, showIntro = false;
-  int introPhase = 0, autoIndex = 0, matrixTick = 0;
+  bool locked = !sessionUnlocked, exitMode = false, busy = false, showIntro = false;
+  int introPhase = 0, autoIndex = 0, matrixTick = 0, reveal = sessionUnlocked ? 5 : 0;
   String input = '', lockMsg = 'ENTER PASSWORD', lastGenerated = '';
   DateTime now = DateTime.now();
   Timer? clockTimer, sideTimer, matrixTimer;
@@ -303,6 +306,7 @@ class _GhostPageState extends State<GhostPage> {
   List<dynamic> allApps = [];
   final introLines = <String>[], sideLines = <String>[], aiHistory = <Map<String,String>>[];
   final players = List.generate(4, (_) => AudioPlayer());
+  final tts = FlutterTts();
   int playerIndex = 0; Uint8List? clickBytes;
 
   static const autoPool = [
@@ -311,18 +315,14 @@ class _GhostPageState extends State<GhostPage> {
     '  secret: /dev/sdb1','  mount: /mnt/secret','  type: crypto_fs','}','ssh-keygen -t rsa',
     'secrets {','  root: "**********"','  backdoor: "letmein"','}','dnsspoof -i eth0','proxy: 8080',
     'SocksPort 9050','users { hsisa, ghost }','ping 192.168.1.1 OK','decrypt [████] 100%',''];
-  final lines = <String>[
-    'Initializing quantum encryption...','Access granted.','Running decryption algorithm...',
-    'Initializing completed.','Ghost Console version 2.0-h','','users {','  hsisa: {','    uid: 1001',
-    '    gid: 1001','    home: /home/hsisa','    shell: /bin/bash','  }','  ghost: {','    uid: 1337',
-    '    gid: 1337','    home: /home/ghost','    shell: /bin/bash','  }','}','',
-    'Type /help for commands',''];
+  final lines = sessionUnlocked ? <String>[
+    'Ghost Console version 2.0-h','','Type /help for commands',''] : <String>[];
 
   bool checkPassword(String t) =>
     sha256.convert(utf8.encode(t)).toString() == sha256.convert(utf8.encode('_hsisa_')).toString();
 
   Uint8List makeClick() {
-    const rate = 44100, samples = rate * 95 ~/ 1000;
+    const rate = 44100, samples = rate * 45 ~/ 1000;
     final data = ByteData(44 + samples * 2);
     void ws(int o, String s) { for (var i = 0; i < s.length; i++) data.setUint8(o + i, s.codeUnitAt(i)); }
     ws(0, 'RIFF'); data.setUint32(4, 36 + samples * 2, Endian.little); ws(8, 'WAVEfmt ');
@@ -333,9 +333,9 @@ class _GhostPageState extends State<GhostPage> {
     final rnd = Random(11); double noise = 0;
     for (var i = 0; i < samples; i++) {
       final t = i / rate;
-      noise = noise * 0.72 + (rnd.nextDouble() * 2 - 1) * 0.28;
-      final wave = sin(2 * pi * 165 * t) * 0.75 + sin(2 * pi * 330 * t) * 0.25 + noise * 0.55;
-      data.setInt16(44 + i * 2, (wave * exp(-t * 42) * 30000).clamp(-32767, 32767).toInt(), Endian.little);
+      noise = noise * 0.35 + (rnd.nextDouble() * 2 - 1) * 0.65;
+      final wave = sin(2 * pi * 1400 * t) * 0.45 + sin(2 * pi * 2800 * t) * 0.2 + noise * 0.9;
+      data.setInt16(44 + i * 2, (wave * exp(-t * 90) * 30000).clamp(-32767, 32767).toInt(), Endian.little);
     }
     return data.buffer.asUint8List();
   }
@@ -345,11 +345,26 @@ class _GhostPageState extends State<GhostPage> {
     p.stop().then((_) => p.play(BytesSource(clickBytes!)));
   }
 
+  Future<void> speakIntro() async {
+    final h = DateTime.now().hour;
+    final greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    try {
+      await tts.setLanguage('en-US');
+      await tts.setPitch(0.7);
+      await tts.setSpeechRate(0.45);
+      await tts.speak('Access granted. Welcome back, Hsisa. '
+          'Quantum encryption is active. $greet.');
+    } catch (_) {}
+  }
+
   @override void initState() {
     super.initState();
+    if (sessionUnlocked) {
+      InstalledApps.getInstalledApps().then((a) { if (mounted) setState(() => allApps = a); }).catchError((_) {});
+    }
     clockTimer = Timer.periodic(const Duration(milliseconds: 100), (_) { if (mounted) setState(() => now = DateTime.now()); });
     sideTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
-      if (!mounted || locked || showIntro) return;
+      if (!mounted || locked || showIntro || reveal < 4) return;
       setState(() { sideLines.add(autoPool[autoIndex++ % autoPool.length]);
         if (sideLines.length > 120) sideLines.removeRange(0, sideLines.length - 120); });
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -361,6 +376,7 @@ class _GhostPageState extends State<GhostPage> {
   @override void dispose() {
     clockTimer?.cancel(); sideTimer?.cancel(); matrixTimer?.cancel();
     scroll.dispose(); sideScroll.dispose(); introScroll.dispose();
+    tts.stop();
     for (final p in players) p.dispose();
     super.dispose();
   }
@@ -370,6 +386,15 @@ class _GhostPageState extends State<GhostPage> {
     setState(() { lines.addAll(ls); if (lines.length > 900) lines.removeRange(0, lines.length - 900); });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent); });
+  }
+
+  Future<void> typeOut(List<String> ls) async {
+    for (var i = 0; i < ls.length; i++) {
+      if (!mounted) return;
+      add(ls[i]);
+      if (i % 2 == 0) keySound();
+      await Future.delayed(const Duration(milliseconds: 35));
+    }
   }
 
   void pressKey(String key) {
@@ -382,27 +407,49 @@ class _GhostPageState extends State<GhostPage> {
     else setState(() => input += key);
   }
 
-  Future<void> playIntro() async {
-    setState(() { showIntro = true; introPhase = 0; introLines.clear(); });
-    const boot = [
-      '[    0.000000] GHOST-UI kernel 6.6.6-hsisa booting','[    0.012431] CPU0: quantum core detected',
-      '[    0.024118] Memory: 8192MB available','[    0.045667] eth0: link up 1000Mbps full duplex',
-      '[    0.071334] EXT4-fs (sda1): mounted filesystem','[    0.089112] crypto_fs: secret volume unlocked',
-      '[    0.102540] Loading module ghost_console.ko','[    0.134209] Loading module app_launcher.ko',
-      '[    0.178990] tor[1337]: Bootstrapped 100% (done)','[    0.192341] ssh: listening on port 22',
-      '[    0.221018] matrix: rendering rain... OK','[    0.251207] user hsisa authenticated',
-      '[    0.268431] Starting GHOST-UI session...'];
-    for (var i = 0; i < boot.length; i += 2) {
+  Future<void> startReveal() async {
+    speakIntro();
+    for (var i = 1; i <= 5; i++) {
       if (!mounted) return;
-      setState(() { introLines.add(boot[i]); if (i + 1 < boot.length) introLines.add(boot[i + 1]); });
-      keySound(); await Future.delayed(const Duration(milliseconds: 90));
+      setState(() => reveal = i);
+      keySound();
+      await Future.delayed(const Duration(milliseconds: 450));
     }
-    await Future.delayed(const Duration(milliseconds: 400));
+    await typeOut([
+      'Initializing quantum encryption...','Access granted.','Running decryption algorithm...',
+      'Initializing completed.','Ghost Console version 2.0-h','','users {','  hsisa: {','    uid: 1001',
+      '    gid: 1001','    home: /home/hsisa','    shell: /bin/bash','  }','  ghost: {','    uid: 1337',
+      '    gid: 1337','    home: /home/ghost','    shell: /bin/bash','  }','}','',
+      'Type /help for commands','']);
+  }
+
+  Future<void> playIntro() async {
+    setState(() { showIntro = true; introPhase = 0; introLines.clear(); reveal = 0; });
+    final rnd = Random();
+    const templates = [
+      'loading module','decrypting block','handshake OK','resolving host','injecting payload',
+      'bypassing firewall','syncing core','quantum tunnel','verifying signature','mounting secret',
+      'spoofing dns','opening port','reading memory','patching kernel','routing traffic'];
+    final boot = List.generate(100, (i) {
+      final hex = rnd.nextInt(0xFFFFFF).toRadixString(16).padLeft(6, '0');
+      return '[${(i * 0.1).toStringAsFixed(3)}] ${templates[i % templates.length]} :: 0x$hex OK';
+    });
+    final watch = Stopwatch()..start();
+    for (var i = 0; i < boot.length; i++) {
+      if (!mounted) return;
+      setState(() => introLines.add(boot[i]));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (introScroll.hasClients) introScroll.jumpTo(introScroll.position.maxScrollExtent); });
+      if (i % 2 == 0) keySound();
+      final wait = (i + 1) * 100 - watch.elapsedMilliseconds;
+      if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
+    }
     if (!mounted) return; setState(() => introPhase = 1); keySound();
     await Future.delayed(const Duration(milliseconds: 1300));
     if (!mounted) return; setState(() => introPhase = 2);
     await Future.delayed(const Duration(milliseconds: 1600));
     if (mounted) setState(() => showIntro = false);
+    await startReveal();
   }
 
   Future<void> submit() async {
@@ -414,7 +461,7 @@ class _GhostPageState extends State<GhostPage> {
       return;
     }
     if (exitMode) {
-      ghostArmed = false;
+      ghostArmed = false; sessionUnlocked = false;
       try { await homeChannel.invokeMethod('openHomeSettings'); } catch (_) {}
       if (mounted) Navigator.pushAndRemoveUntil(context,
         MaterialPageRoute(builder: (_) => const ChatPage()), (r) => false);
@@ -427,8 +474,8 @@ class _GhostPageState extends State<GhostPage> {
       if (mounted) setState(() => lockMsg = 'ACCESS DENIED // SELECT HSISA AS HOME');
       return;
     }
-    ghostArmed = true;
-    setState(() { locked = false; lockMsg = 'ENTER PASSWORD'; showIntro = true; introPhase = 0; introLines.clear(); });
+    ghostArmed = true; sessionUnlocked = true;
+    setState(() { locked = false; lockMsg = 'ENTER PASSWORD'; showIntro = true; introPhase = 0; introLines.clear(); reveal = 0; });
     try { allApps = await InstalledApps.getInstalledApps(); } catch (_) { allApps = []; }
     await playIntro();
   }
@@ -447,7 +494,8 @@ class _GhostPageState extends State<GhostPage> {
     for (var i = 0; i < 100; i++) {
       if (!mounted) return;
       addMany(List.generate(7, (_) => templates[rnd.nextInt(templates.length)]));
-      final wait = (i + 1) * 100 - watch.elapsedMilliseconds;
+      if (i % 3 == 0) keySound();
+      final wait = (i + 1) * 70 - watch.elapsedMilliseconds;
       if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
     }
     add('> LAUNCHING $appName');
@@ -476,10 +524,10 @@ class _GhostPageState extends State<GhostPage> {
     if (text.isEmpty) return;
     add('ghost@hsisa:~\$ /$text');
     if (lower == 'help') {
-      addMany(['help - apps - clear - exit - copy - flash - sakat - sys',
+      addMany(['help - apps - clear - khr - copy - flash - sakat - sys',
         '/play go im -> open app','/9fal wp -> lock/unlock app','/9fal list - /hal',
-        '/comment <desc> -> generate code','/hder <question> -> chat with AI',
-        '/note <text> - /notes']);
+        '/comment <desc> -> generate code','/islah -> fix copied code',
+        '/hder <question> -> chat with AI','/note <text> - /notes']);
       return;
     }
     if (lower == 'clear') { setState(() => lines.clear()); return; }
@@ -488,8 +536,9 @@ class _GhostPageState extends State<GhostPage> {
       else { await Clipboard.setData(ClipboardData(text: lastGenerated)); add('COPIED ✅'); }
       return;
     }
-    if (lower == 'exit' || lower == 'lock') {
-      setState(() { locked = true; exitMode = true; lockMsg = 'ENTER EXIT CODE'; input = ''; });
+    if (lower == 'khr' || lower == 'exit' || lower == 'lock') {
+      sessionUnlocked = false;
+      setState(() { locked = true; exitMode = true; lockMsg = 'ENTER EXIT CODE'; input = ''; reveal = 0; });
       return;
     }
     if (lower == 'flash') {
@@ -523,6 +572,24 @@ class _GhostPageState extends State<GhostPage> {
       try { await homeChannel.invokeMethod('setLocked', {'packages': <String>[]}); } catch (_) {}
       add('ALL APPS UNLOCKED 🔓'); return;
     }
+    if (lower == 'islah' || lower == 'fix') {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final code = data?.text?.trim() ?? '';
+      if (code.isEmpty) { add('ERROR: copy the code first, then /islah'); return; }
+      setState(() => busy = true);
+      add('FIXING CODE :: ${code.split('\n').length} lines');
+      final out = await aiText(code, tokens: 3000,
+        system: 'You are a code fixer inside a terminal. The user pasted code that has errors. Reply with ONLY the complete fixed code, ready to copy-paste, no explanation. Keep the same language and structure, fix only what is broken.');
+      if (out == null) add('ERROR: server busy, try again.');
+      else {
+        lastGenerated = out;
+        add('----- FIXED CODE -----');
+        await typeOut(out.split('\n'));
+        add('----- END -----'); add('Type /copy to copy the fixed code');
+      }
+      if (mounted) setState(() => busy = false);
+      return;
+    }
     if (lower.startsWith('hder ') || lower.startsWith('chat ')) {
       final prompt = text.substring(text.indexOf(' ') + 1).trim();
       setState(() => busy = true); add('HSISA AI :: thinking...');
@@ -533,7 +600,7 @@ class _GhostPageState extends State<GhostPage> {
         aiHistory.add({'role': 'user', 'text': prompt});
         aiHistory.add({'role': 'model', 'text': out});
         if (aiHistory.length > 20) aiHistory.removeRange(0, aiHistory.length - 20);
-        addMany(out.split('\n').map((l) => 'HSISA :: $l').toList());
+        await typeOut(out.split('\n').map((l) => 'HSISA :: $l').toList());
       }
       if (mounted) setState(() => busy = false);
       return;
@@ -546,7 +613,8 @@ class _GhostPageState extends State<GhostPage> {
       if (out == null) add('ERROR: server busy, try again.');
       else {
         lastGenerated = out;
-        add('----- GENERATED CODE -----'); addMany(out.split('\n'));
+        add('----- GENERATED CODE -----');
+        await typeOut(out.split('\n'));
         add('----- END -----'); add('Type /copy to copy this code');
       }
       if (mounted) setState(() => busy = false);
@@ -556,7 +624,7 @@ class _GhostPageState extends State<GhostPage> {
     try { if (allApps.isEmpty) allApps = await InstalledApps.getInstalledApps(); }
     catch (_) { add('ERROR: no permission to read apps'); setState(() => busy = false); return; }
     if (lower == 'apps') {
-      addMany(allApps.map((a) => a.name.toString()).toList());
+      await typeOut(allApps.map((a) => a.name.toString()).toList());
       setState(() => busy = false); return;
     }
     if (lower == '9fal list') {
@@ -689,15 +757,12 @@ class _GhostPageState extends State<GhostPage> {
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final sec = now.second.toString().padLeft(2, '0');
     const days = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
-    return PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) {
-      if (didPop) return;
-      if (!locked && !showIntro) setState(() { locked = true; exitMode = true; lockMsg = 'ENTER EXIT CODE'; input = ''; });
-      else if (locked && !exitMode) setState(() => lockMsg = 'ACCESS DENIED // PASSWORD REQUIRED');
-    }, child: Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
+    return PopScope(canPop: false, onPopInvokedWithResult: (didPop, _) {},
+      child: Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
       Column(children: [
         if (locked) lockScreen(),
         if (!locked) ...[
-          Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+          if (reveal >= 5) Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: 165, height: 165, child: Stack(alignment: Alignment.center, children: [
                 CustomPaint(size: const Size(165, 165), painter: ClockPainter(now)),
@@ -716,27 +781,30 @@ class _GhostPageState extends State<GhostPage> {
                 decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.6))),
                 child: ClipRect(child: CustomPaint(size: const Size(double.infinity, 165),
                   painter: MatrixPainter(matrixTick))))),
-            ])),
-          const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+            ])) else const SizedBox(height: 171),
+          if (reveal >= 3) const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
             child: Align(alignment: Alignment.centerLeft,
-              child: Text('⚒ console', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 14)))),
+              child: Text('⚒ console', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 14))))
+          else const SizedBox(height: 26),
           Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(flex: 7, child: Container(padding: const EdgeInsets.all(9),
+              Expanded(flex: 7, child: reveal >= 3 ? Container(padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
                 child: ListView.builder(controller: scroll, itemCount: lines.length,
                   itemBuilder: (_, i) => Text(lines[i],
-                    style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12.5, height: 1.35))))),
+                    style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12.5, height: 1.35))))
+                : const SizedBox()),
               const SizedBox(width: 8),
-              Expanded(flex: 3, child: Container(padding: const EdgeInsets.all(6),
+              Expanded(flex: 3, child: reveal >= 4 ? Container(padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
                 child: ListView.builder(controller: sideScroll, itemCount: sideLines.length,
                   itemBuilder: (_, i) => Text(sideLines[i],
-                    style: const TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9.5, height: 1.3))))),
+                    style: const TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9.5, height: 1.3))))
+                : const SizedBox()),
             ]))),
-          systemResult(),
+          if (reveal >= 4) systemResult() else const SizedBox(height: 64),
         ],
-        Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: Row(children: [
+        if (locked || reveal >= 2) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: Row(children: [
           Expanded(child: Text(
             input.isEmpty ? (locked ? 'Enter code' : '/hder ...') : (locked ? '●' * input.length : input),
             style: TextStyle(color: input.isEmpty ? dim : purple, fontFamily: 'monospace', fontSize: 19,
@@ -746,8 +814,8 @@ class _GhostPageState extends State<GhostPage> {
           const SizedBox(width: 14),
           InkWell(onTap: () { keySound(); submit(); },
             child: const Text('⏎', style: TextStyle(color: purple, fontSize: 26))),
-        ])),
-        keyboard(),
+        ])) else const SizedBox(height: 36),
+        if (locked || reveal >= 1) keyboard() else const SizedBox(height: 220),
       ]),
       if (showIntro) Positioned.fill(child: introScreen()),
     ]))));
