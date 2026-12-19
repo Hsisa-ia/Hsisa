@@ -12,6 +12,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:installed_apps/installed_apps.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:video_player/video_player.dart';
 
 const geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 const groqApiKey = String.fromEnvironment('GROQ_API_KEY');
@@ -20,14 +22,12 @@ final navigatorKey = GlobalKey<NavigatorState>();
 bool ghostArmed = false;
 bool sessionUnlocked = false;
 const homeChannel = MethodChannel('hsisa/home');
-
 void main() => runApp(const HsisaApp());
 
 class HsisaApp extends StatefulWidget {
   const HsisaApp({super.key});
   @override State<HsisaApp> createState() => _HsisaAppState();
 }
-
 class _HsisaAppState extends State<HsisaApp> with WidgetsBindingObserver {
   @override void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); }
   @override void dispose() { WidgetsBinding.instance.removeObserver(this); super.dispose(); }
@@ -155,20 +155,16 @@ class _ChatPageState extends State<ChatPage> {
   Uint8List? lastImageBytes; String lastMime = 'image/jpeg';
   final messages = <ChatMessage>[
     const ChatMessage('سلام! أنا Hsisa. نقدر نهضرو، نصاوبو تصاور خيالية، ونبدلو تصاورك.', false)];
-
   String get hint => mode == HsisaMode.chat ? 'كتب سؤالك هنا...'
       : mode == HsisaMode.image ? 'وصف التصويرة اللي بغيتي نصاوب ليك...' : 'شنو بغيتي نبدل في هاد التصويرة؟';
-
   void scrollBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (scrollController.hasClients) scrollController.animateTo(
       scrollController.position.maxScrollExtent, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   });
-
   Future<void> pickImage() async {
     final img = await picker.pickImage(source: ImageSource.gallery);
     if (img != null) setState(() { selectedImage = img; mode = HsisaMode.edit; });
   }
-
   Future<void> send({bool regen = false}) async {
     if (isLoading) return;
     if (!regen && controller.text.trim() == '/hsisa') {
@@ -210,7 +206,6 @@ class _ChatPageState extends State<ChatPage> {
       if (mounted) setState(() => messages.add(const ChatMessage('وقع شي خطأ، عاود جرب.', false)));
     } finally { if (mounted) setState(() => isLoading = false); scrollBottom(); }
   }
-
   Widget modeBtn(String label, HsisaMode v, IconData icon) => Expanded(child: InkWell(
     onTap: () => setState(() => mode = v), borderRadius: BorderRadius.circular(16),
     child: Container(padding: const EdgeInsets.symmetric(vertical: 10),
@@ -218,13 +213,11 @@ class _ChatPageState extends State<ChatPage> {
         borderRadius: BorderRadius.circular(16)),
       child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         Icon(icon, size: 18), const SizedBox(width: 6), Text(label, style: const TextStyle(fontSize: 13))]))));
-
   Widget smallBtn(IconData icon, String label, VoidCallback fn) => InkWell(onTap: fn,
     child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, size: 15, color: Colors.white70), const SizedBox(width: 4),
         Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70))])));
-
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(backgroundColor: const Color(0xFF141422),
       title: const Row(children: [
@@ -290,6 +283,35 @@ class _ChatPageState extends State<ChatPage> {
     ]));
 }
 
+class GhostVideo extends StatefulWidget {
+  final File file;
+  const GhostVideo(this.file, {super.key});
+  @override State<GhostVideo> createState() => _GhostVideoState();
+}
+class _GhostVideoState extends State<GhostVideo> {
+  late final VideoPlayerController ctrl;
+  @override void initState() {
+    super.initState();
+    ctrl = VideoPlayerController.file(widget.file)
+      ..initialize().then((_) { if (mounted) setState(() {}); ctrl.play(); });
+  }
+  @override void dispose() { ctrl.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => Dialog(
+    backgroundColor: Colors.black,
+    child: ctrl.value.isInitialized
+      ? Column(mainAxisSize: MainAxisSize.min, children: [
+          AspectRatio(aspectRatio: ctrl.value.aspectRatio, child: VideoPlayer(ctrl)),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconButton(onPressed: () => setState(() =>
+              ctrl.value.isPlaying ? ctrl.pause() : ctrl.play()),
+              icon: Icon(ctrl.value.isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.white)),
+            IconButton(onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close, color: Colors.white)),
+          ]),
+        ])
+      : const Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator()));
+}
+
 class GhostPage extends StatefulWidget {
   const GhostPage({super.key});
   @override State<GhostPage> createState() => _GhostPageState();
@@ -297,7 +319,7 @@ class GhostPage extends StatefulWidget {
 class _GhostPageState extends State<GhostPage> {
   static const purple = Color(0xFFA855F7);
   static const dim = Color(0xFF7C3AED);
-  bool locked = !sessionUnlocked, exitMode = false, busy = false, showIntro = false;
+  bool locked = !sessionUnlocked, exitMode = false, busy = false, showIntro = false, liveLine = false, filesMode = false;
   int introPhase = 0, autoIndex = 0, matrixTick = 0, reveal = sessionUnlocked ? 5 : 0;
   String input = '', lockMsg = 'ENTER PASSWORD', lastGenerated = '';
   DateTime now = DateTime.now();
@@ -307,7 +329,10 @@ class _GhostPageState extends State<GhostPage> {
   final introLines = <String>[], sideLines = <String>[], aiHistory = <Map<String,String>>[];
   final player = AudioPlayer();
   final tts = FlutterTts();
-
+  Directory? vaultDir;
+  List<String> vaultFolders = [];
+  String? openFolder;
+  List<File> vaultFiles = [];
   static const autoPool = [
     'auto eth1','iface eth1 inet dhcp','interface {','  eth0: {','    ipv4: 192.168.1.42/24',
     '    gateway: 192.168.1.1','    dns: 8.8.8.8','  }','}','fs {','  root: /dev/sda1',
@@ -316,38 +341,99 @@ class _GhostPageState extends State<GhostPage> {
     'SocksPort 9050','users { hsisa, ghost }','ping 192.168.1.1 OK','decrypt [████] 100%',''];
   final lines = sessionUnlocked ? <String>[
     'Ghost Console version 2.0-h','','Type /help for commands',''] : <String>[];
-
   bool checkPassword(String t) =>
     sha256.convert(utf8.encode(t)).toString() == sha256.convert(utf8.encode('_hsisa_')).toString();
-
   void keySound() {
     HapticFeedback.lightImpact();
-    player.seek(Duration.zero).then((_) => player.resume());
+    player.play(AssetSource('key.mp3'), mode: PlayerMode.lowLatency);
   }
-
+  Future<void> loadVault() async {
+    try {
+      final base = await getApplicationDocumentsDirectory();
+      vaultDir = Directory('${base.path}/hsisa_vault');
+      if (!await vaultDir!.exists()) await vaultDir!.create(recursive: true);
+      vaultFolders = vaultDir!.listSync().whereType<Directory>()
+          .map((d) => d.path.split('/').last).toList()..sort();
+      if (openFolder != null) {
+        final dir = Directory('${vaultDir!.path}/$openFolder');
+        vaultFiles = dir.existsSync() ? dir.listSync().whereType<File>().toList() : [];
+        vaultFiles.sort((a, b) => a.path.compareTo(b.path));
+      }
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+  Future<void> createFolder() async {
+    final ctrl = TextEditingController();
+    final name = await showDialog<String>(context: context, builder: (_) => AlertDialog(
+      backgroundColor: const Color(0xFF141422),
+      title: const Text('سمي الملف', style: TextStyle(color: purple, fontFamily: 'monospace')),
+      content: TextField(controller: ctrl, autofocus: true,
+        style: const TextStyle(color: Colors.white, fontFamily: 'monospace'),
+        decoration: const InputDecoration(hintText: 'folder name', hintStyle: TextStyle(color: dim))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء', style: TextStyle(color: Colors.white70))),
+        TextButton(onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+          child: const Text('صاوب', style: TextStyle(color: purple))),
+      ]));
+    if (name == null || name.isEmpty || vaultDir == null) return;
+    await Directory('${vaultDir!.path}/${name.replaceAll(RegExp(r'[/\\]'), '_')}').create(recursive: true);
+    keySound(); await loadVault();
+  }
+  Future<void> addPhoto() async {
+    if (openFolder == null || vaultDir == null) return;
+    final img = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (img == null) return;
+    final ext = img.path.toLowerCase().endsWith('.png') ? 'png' : 'jpg';
+    await File('${vaultDir!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.$ext')
+        .writeAsBytes(await img.readAsBytes());
+    keySound(); await loadVault();
+  }
+  Future<void> addVideo() async {
+    if (openFolder == null || vaultDir == null) return;
+    final vid = await ImagePicker().pickVideo(source: ImageSource.gallery);
+    if (vid == null) return;
+    final ext = vid.path.toLowerCase().endsWith('.mov') ? 'mov' : 'mp4';
+    await File(vid.path).copy('${vaultDir!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.$ext');
+    keySound(); await loadVault();
+  }
+  Future<void> addNote() async {
+    if (openFolder == null || vaultDir == null) return;
+    final ctrl = TextEditingController();
+    final text = await showDialog<String>(context: context, builder: (_) => AlertDialog(
+      backgroundColor: const Color(0xFF141422),
+      title: const Text('مذكرة جديدة', style: TextStyle(color: purple, fontFamily: 'monospace')),
+      content: TextField(controller: ctrl, autofocus: true, minLines: 4, maxLines: 8,
+        style: const TextStyle(color: Colors.white, fontFamily: 'monospace'),
+        decoration: const InputDecoration(hintText: 'كتب هنا...', hintStyle: TextStyle(color: dim))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء', style: TextStyle(color: Colors.white70))),
+        TextButton(onPressed: () => Navigator.pop(context, ctrl.text.trim()),
+          child: const Text('خبيها', style: TextStyle(color: purple))),
+      ]));
+    if (text == null || text.isEmpty) return;
+    await File('${vaultDir!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.txt').writeAsString(text);
+    keySound(); await loadVault();
+  }
   Future<void> speakIntro() async {
     final h = DateTime.now().hour;
     final greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     try {
-      await tts.setLanguage('en-US');
-      await tts.setPitch(0.7);
-      await tts.setSpeechRate(0.45);
-      await tts.speak('Access granted. Welcome back, Hsisa. '
-          'Quantum encryption is active. $greet.');
+      await tts.setLanguage('en-US'); await tts.setPitch(0.7); await tts.setSpeechRate(0.45);
+      await tts.speak('Access granted. Welcome back, Hsisa. Quantum encryption is active. $greet.');
     } catch (_) {}
   }
-
   @override void initState() {
-    super.initState();
-    player.setPlayerMode(PlayerMode.lowLatency);
-    player.setSource(AssetSource('key.mp3'));
+    super.initState(); loadVault();
     if (sessionUnlocked) {
       InstalledApps.getInstalledApps().then((a) { if (mounted) setState(() => allApps = a); }).catchError((_) {});
     }
     clockTimer = Timer.periodic(const Duration(milliseconds: 100), (_) { if (mounted) setState(() => now = DateTime.now()); });
-    sideTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
+    sideTimer = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (!mounted || locked || showIntro || reveal < 4) return;
-      setState(() { sideLines.add(autoPool[autoIndex++ % autoPool.length]);
+      setState(() {
+        for (var i = 0; i < 5; i++) sideLines.add(autoPool[autoIndex++ % autoPool.length]);
         if (sideLines.length > 120) sideLines.removeRange(0, sideLines.length - 120); });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (sideScroll.hasClients) sideScroll.jumpTo(sideScroll.position.maxScrollExtent); });
@@ -358,42 +444,50 @@ class _GhostPageState extends State<GhostPage> {
   @override void dispose() {
     clockTimer?.cancel(); sideTimer?.cancel(); matrixTimer?.cancel();
     scroll.dispose(); sideScroll.dispose(); introScroll.dispose();
-    tts.stop(); player.dispose();
-    super.dispose();
+    tts.stop(); player.dispose(); super.dispose();
   }
-
   void add(String t) => addMany([t]);
   void addMany(List<String> ls) {
     setState(() { lines.addAll(ls); if (lines.length > 900) lines.removeRange(0, lines.length - 900); });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent); });
   }
-
+  void updateLive() {
+    if (locked || filesMode) return;
+    final line = 'ghost@hsisa:~\$ $input▌';
+    setState(() {
+      if (liveLine && lines.isNotEmpty) lines[lines.length - 1] = line;
+      else { lines.add(line); liveLine = true; }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent); });
+  }
+  void removeLive() {
+    if (liveLine && lines.isNotEmpty) setState(() => lines.removeLast());
+    liveLine = false;
+  }
   Future<void> typeOut(List<String> ls) async {
     for (var i = 0; i < ls.length; i++) {
       if (!mounted) return;
-      add(ls[i]);
-      if (i % 2 == 0) keySound();
+      add(ls[i]); if (i % 2 == 0) keySound();
       await Future.delayed(const Duration(milliseconds: 35));
     }
   }
-
   void pressKey(String key) {
     if (busy || showIntro) return;
     keySound();
     if (key == '⌫') { if (input.isNotEmpty) setState(() => input = input.substring(0, input.length - 1)); }
-    else if (key == '⏎') submit();
+    else if (key == '⏎') { submit(); return; }
     else if (key == 'SPACE') setState(() => input += ' ');
     else if (key == '⇧' || key == '123' || key == '#+=') return;
     else setState(() => input += key);
+    updateLive();
   }
-
   Future<void> startReveal() async {
     speakIntro();
     for (var i = 1; i <= 5; i++) {
       if (!mounted) return;
-      setState(() => reveal = i);
-      keySound();
+      setState(() => reveal = i); keySound();
       await Future.delayed(const Duration(milliseconds: 450));
     }
     await typeOut([
@@ -403,7 +497,6 @@ class _GhostPageState extends State<GhostPage> {
       '    gid: 1337','    home: /home/ghost','    shell: /bin/bash','  }','}','',
       'Type /help for commands','']);
   }
-
   Future<void> playIntro() async {
     setState(() { showIntro = true; introPhase = 0; introLines.clear(); reveal = 0; });
     final rnd = Random();
@@ -447,10 +540,9 @@ class _GhostPageState extends State<GhostPage> {
     if (mounted) setState(() => showIntro = false);
     await startReveal();
   }
-
   Future<void> submit() async {
     final text = input.trim(); setState(() => input = '');
-    if (!locked) { await runCommand(text); return; }
+    if (!locked) { removeLive(); await runCommand(text); return; }
     if (!checkPassword(text)) {
       HapticFeedback.heavyImpact();
       setState(() => lockMsg = exitMode ? 'ACCESS DENIED // WRONG EXIT CODE' : 'ACCESS DENIED // TRY AGAIN');
@@ -475,7 +567,6 @@ class _GhostPageState extends State<GhostPage> {
     try { allApps = await InstalledApps.getInstalledApps(); } catch (_) { allApps = []; }
     await playIntro();
   }
-
   Future<void> fakeHack(String appName) async {
     final rnd = Random();
     final templates = [
@@ -496,37 +587,41 @@ class _GhostPageState extends State<GhostPage> {
     }
     add('> LAUNCHING $appName');
   }
-
   Future<void> launchApp(dynamic app) async {
     if (busy) return;
-    keySound(); setState(() { busy = true; input = ''; });
+    keySound(); removeLive(); setState(() { busy = true; input = ''; filesMode = false; });
     try {
       await fakeHack(app.name);
       try { await homeChannel.invokeMethod('allowOnce', {'package': app.packageName}); } catch (_) {}
       await InstalledApps.startApp(app.packageName);
-    }
-    catch (_) { add('ERROR: could not open ${app.name}'); }
+    } catch (_) { add('ERROR: could not open ${app.name}'); }
     finally { if (mounted) setState(() => busy = false); }
   }
-
   List<dynamic> findApps(String code) => allApps.where((a) {
     final n = a.name.toLowerCase().trim();
     return n.isNotEmpty && n[0] == code[0] && n[n.length - 1] == code[1];
   }).toList();
-
   Future<void> runCommand(String raw) async {
     var text = raw.trim(); var lower = text.toLowerCase();
     if (lower.startsWith('/')) { text = text.substring(1); lower = lower.substring(1); }
     if (text.isEmpty) return;
+    if (lower == 'hsisa/' || lower == 'hsisa') {
+      setState(() { filesMode = !filesMode; openFolder = null; });
+      keySound();
+      if (filesMode) await loadVault();
+      else add('ghost@hsisa:~\$ /hsisa/ :: files closed');
+      return;
+    }
     add('ghost@hsisa:~\$ /$text');
     if (lower == 'help') {
       addMany(['help - apps - clear - khr - copy - flash - sakat - sys',
+        '/hsisa/ -> hidden files + globe, again to go back',
         '/play go im -> open app','/9fal wp -> lock/unlock app','/9fal list - /hal',
         '/comment <desc> -> generate code','/islah -> fix copied code',
         '/hder <question> -> chat with AI','/note <text> - /notes']);
       return;
     }
-    if (lower == 'clear') { setState(() => lines.clear()); return; }
+    if (lower == 'clear') { setState(() => lines.clear()); liveLine = false; return; }
     if (lower == 'copy') {
       if (lastGenerated.isEmpty) add('Nothing to copy. Use /comment first.');
       else { await Clipboard.setData(ClipboardData(text: lastGenerated)); add('COPIED ✅'); }
@@ -534,7 +629,7 @@ class _GhostPageState extends State<GhostPage> {
     }
     if (lower == 'khr' || lower == 'exit' || lower == 'lock') {
       sessionUnlocked = false;
-      setState(() { locked = true; exitMode = true; lockMsg = 'ENTER EXIT CODE'; input = ''; reveal = 0; });
+      setState(() { locked = true; exitMode = true; lockMsg = 'ENTER EXIT CODE'; input = ''; reveal = 0; filesMode = false; });
       return;
     }
     if (lower == 'flash') {
@@ -667,12 +762,10 @@ class _GhostPageState extends State<GhostPage> {
     setState(() => busy = false);
     await launchApp(found.first);
   }
-
   Widget chip(String label, VoidCallback fn) => Padding(padding: const EdgeInsets.only(right: 8),
     child: InkWell(onTap: fn, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(border: Border.all(color: purple.withOpacity(0.8)), borderRadius: BorderRadius.circular(8)),
       child: Text(label, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14)))));
-
   Widget systemResult() {
     final q = input.trim().toLowerCase();
     final sugg = (locked || q.isEmpty || q.startsWith('/')) ? <dynamic>[]
@@ -691,7 +784,138 @@ class _GhostPageState extends State<GhostPage> {
         ])),
     ]);
   }
-
+  Widget folder(String name, {double size = 34, double icon = 24, double font = 7}) => InkWell(
+    onTap: () async {
+      keySound();
+      setState(() { filesMode = true; openFolder = name; });
+      await loadVault();
+    },
+    onLongPress: () async {
+      if (vaultDir == null) return;
+      final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
+        backgroundColor: const Color(0xFF141422),
+        title: Text('تمسح $name؟', style: const TextStyle(color: purple, fontFamily: 'monospace')),
+        content: const Text('غادي يتمسح الملف وكلشي اللي فيه.', style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false),
+            child: const Text('لا', style: TextStyle(color: Colors.white70))),
+          TextButton(onPressed: () => Navigator.pop(context, true),
+            child: const Text('مسح', style: TextStyle(color: Colors.red))),
+        ]));
+      if (ok == true) {
+        await Directory('${vaultDir!.path}/$name').delete(recursive: true);
+        if (openFolder == name) openFolder = null;
+        await loadVault();
+      }
+    },
+    child: SizedBox(width: size, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.folder, color: Colors.white, size: icon),
+      Text(name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: font)),
+    ])));
+  Widget vaultBtn(String label, VoidCallback fn) => InkWell(onTap: fn, child: Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    decoration: BoxDecoration(border: Border.all(color: purple), borderRadius: BorderRadius.circular(8)),
+    child: Text(label, style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12))));
+  Widget filesScreen() => Expanded(child: Padding(
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+    child: Container(width: double.infinity,
+      decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
+      child: openFolder == null ? Column(children: [
+        const Padding(padding: EdgeInsets.only(top: 10),
+          child: Text('WORLD VIEW // /hsisa/',
+            style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 13, letterSpacing: 2))),
+        const SizedBox(height: 8),
+        CustomPaint(size: const Size(190, 190), painter: GlobePainter(matrixTick)),
+        const SizedBox(height: 10),
+        vaultBtn('+ ملف جديد', createFolder),
+        const SizedBox(height: 12),
+        Expanded(child: vaultFolders.isEmpty
+          ? const Center(child: Text('ما كاين حتى ملف دابا\nصاوب أول ملف وسميه',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 13, height: 1.6)))
+          : SingleChildScrollView(child: Wrap(
+              spacing: 14, runSpacing: 16, alignment: WrapAlignment.center, children: [
+                for (final name in vaultFolders) folder(name, size: 62, icon: 46, font: 11),
+              ]))),
+        const Padding(padding: EdgeInsets.only(bottom: 8),
+          child: Text('Type /hsisa/ again to go back',
+            style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 11))),
+      ]) : Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 4), child: Row(children: [
+          InkWell(onTap: () { keySound(); setState(() => openFolder = null); },
+            child: const Text('← رجوع', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 15))),
+          const SizedBox(width: 10),
+          Expanded(child: Text(openFolder!, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 15))),
+          vaultBtn('+ تصويرة', addPhoto),
+          const SizedBox(width: 5),
+          vaultBtn('+ فيديو', addVideo),
+          const SizedBox(width: 5),
+          vaultBtn('+ مذكرة', addNote),
+        ])),
+        Expanded(child: vaultFiles.isEmpty
+          ? const Center(child: Text('هاد الملف خاوي\nزيد تصويرة ولا فيديو ولا مذكرة',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 13, height: 1.6)))
+          : GridView.builder(padding: const EdgeInsets.all(10),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8),
+              itemCount: vaultFiles.length,
+              itemBuilder: (_, i) {
+                final file = vaultFiles[i];
+                final path = file.path.toLowerCase();
+                final isNote = path.endsWith('.txt');
+                final isVideo = path.endsWith('.mp4') || path.endsWith('.mov');
+                return InkWell(
+                  onTap: () async {
+                    if (isVideo) {
+                      showDialog(context: context, builder: (_) => GhostVideo(file));
+                    } else if (isNote) {
+                      final text = await file.readAsString();
+                      if (!mounted) return;
+                      showDialog(context: context, builder: (_) => AlertDialog(
+                        backgroundColor: const Color(0xFF141422),
+                        content: SingleChildScrollView(child: SelectableText(text,
+                          style: const TextStyle(color: Colors.white, fontFamily: 'monospace', height: 1.5))),
+                        actions: [TextButton(onPressed: () => Navigator.pop(context),
+                          child: const Text('سد', style: TextStyle(color: purple)))]));
+                    } else {
+                      showDialog(context: context, builder: (_) => Dialog(
+                        backgroundColor: Colors.black,
+                        child: Image.file(file, fit: BoxFit.contain)));
+                    }
+                  },
+                  onLongPress: () async { await file.delete(); await loadVault(); },
+                  child: isVideo
+                    ? Container(decoration: BoxDecoration(color: const Color(0xFF1E1E2E),
+                          border: Border.all(color: dim.withOpacity(0.7)),
+                          borderRadius: BorderRadius.circular(8)),
+                        child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Icon(Icons.play_circle_fill, color: purple, size: 40),
+                          SizedBox(height: 4),
+                          Text('فيديو', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                        ]))
+                    : isNote
+                    ? Container(padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(color: const Color(0xFF1E1E2E),
+                          border: Border.all(color: dim.withOpacity(0.7)),
+                          borderRadius: BorderRadius.circular(8)),
+                        child: FutureBuilder<String>(future: file.readAsString(),
+                          builder: (_, snap) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Icon(Icons.sticky_note_2, color: purple, size: 20),
+                              const SizedBox(height: 4),
+                              Expanded(child: Text(snap.data ?? '',
+                                style: const TextStyle(color: Colors.white70, fontSize: 10, height: 1.3))),
+                            ])))
+                    : ClipRRect(borderRadius: BorderRadius.circular(8),
+                        child: Image.file(file, fit: BoxFit.cover)));
+              })),
+        const Padding(padding: EdgeInsets.only(bottom: 8),
+          child: Text('ضغط طويل على أي حاجة باش تمسحها',
+            style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 11))),
+      ]))));
   Widget keyBtn(String label, {int flex = 1}) => Expanded(flex: flex, child: InkWell(
     onTap: () => pressKey(label),
     child: Container(height: 52, alignment: Alignment.center,
@@ -699,7 +923,6 @@ class _GhostPageState extends State<GhostPage> {
         ? Container(height: 44, margin: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(border: Border.all(color: purple), borderRadius: BorderRadius.circular(8)))
         : Text(label, style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 21)))));
-
   Widget keyboard() {
     const rows = [['q','w','e','r','t','y','u','i','o','p'],
       ['a','s','d','f','g','h','j','k','l','_'],['⇧','z','x','c','v','b','n','m','⌫']];
@@ -708,7 +931,6 @@ class _GhostPageState extends State<GhostPage> {
       Row(children: [keyBtn('/'), keyBtn('123', flex: 2), keyBtn('SPACE', flex: 5), keyBtn('#+=', flex: 2)]),
     ]));
   }
-
   Widget lockScreen() => Expanded(child: Container(color: Colors.black, alignment: Alignment.center,
     child: Container(width: 300, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
       decoration: BoxDecoration(border: Border.all(color: purple, width: 1.6),
@@ -726,7 +948,6 @@ class _GhostPageState extends State<GhostPage> {
           child: Text(input.isEmpty ? '_ _ _ _ _ _ _' : '●' * input.length,
             style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 24, letterSpacing: 4))),
       ]))));
-
   Widget introScreen() {
     if (introPhase == 0) return Container(color: Colors.black, padding: const EdgeInsets.fromLTRB(6, 40, 6, 6),
       child: ListView.builder(controller: introScroll, itemCount: introLines.length,
@@ -748,7 +969,6 @@ class _GhostPageState extends State<GhostPage> {
         child: const Text('Welcome back, hsisa',
           style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16))));
   }
-
   @override Widget build(BuildContext context) {
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final sec = now.second.toString().padLeft(2, '0');
@@ -757,7 +977,8 @@ class _GhostPageState extends State<GhostPage> {
       child: Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
       Column(children: [
         if (locked) lockScreen(),
-        if (!locked) ...[
+        if (!locked && filesMode) filesScreen(),
+        if (!locked && !filesMode) ...[
           if (reveal >= 5) Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: 165, height: 165, child: Stack(alignment: Alignment.center, children: [
@@ -791,12 +1012,28 @@ class _GhostPageState extends State<GhostPage> {
                     style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12.5, height: 1.35))))
                 : const SizedBox()),
               const SizedBox(width: 8),
-              Expanded(flex: 3, child: reveal >= 4 ? Container(padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
-                child: ListView.builder(controller: sideScroll, itemCount: sideLines.length,
-                  itemBuilder: (_, i) => Text(sideLines[i],
-                    style: const TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9.5, height: 1.3))))
-                : const SizedBox()),
+              Expanded(flex: 3, child: reveal >= 4 ? Column(children: [
+                Container(height: 160, width: double.infinity, padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
+                  child: ListView.builder(controller: sideScroll, itemCount: sideLines.length,
+                    itemBuilder: (_, i) => Text(sideLines[i], maxLines: 1, softWrap: false,
+                      style: const TextStyle(color: dim, fontFamily: 'monospace', fontSize: 7.5, height: 1.3)))),
+                const SizedBox(height: 8),
+                Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 6),
+                  decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
+                  child: Column(children: [
+                    const Text('WORLD VIEW', style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 9, letterSpacing: 1)),
+                    const SizedBox(height: 4),
+                    CustomPaint(size: const Size(105, 105), painter: GlobePainter(matrixTick)),
+                    const SizedBox(height: 6),
+                    if (vaultFolders.isEmpty)
+                      const Text('no files', style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9))
+                    else Wrap(spacing: 2, runSpacing: 6, alignment: WrapAlignment.center, children: [
+                      for (final name in vaultFolders.take(6)) folder(name),
+                    ]),
+                  ])),
+                const Expanded(child: SizedBox()),
+              ]) : const SizedBox()),
             ]))),
           if (reveal >= 4) systemResult() else const SizedBox(height: 64),
         ],
@@ -809,10 +1046,10 @@ class _GhostPageState extends State<GhostPage> {
             keySound();
             final data = await Clipboard.getData(Clipboard.kTextPlain);
             final pasted = (data?.text ?? '').replaceAll('\n', ' ').trim();
-            if (pasted.isNotEmpty) setState(() => input += pasted);
+            if (pasted.isNotEmpty) { setState(() => input += pasted); updateLive(); }
           }, child: const Text('📋', style: TextStyle(fontSize: 22))),
           const SizedBox(width: 14),
-          if (input.isNotEmpty) InkWell(onTap: () { keySound(); setState(() => input = ''); },
+          if (input.isNotEmpty) InkWell(onTap: () { keySound(); setState(() => input = ''); updateLive(); },
             child: const Text('✕', style: TextStyle(color: purple, fontSize: 24))),
           const SizedBox(width: 14),
           InkWell(onTap: () { keySound(); submit(); },
@@ -825,29 +1062,56 @@ class _GhostPageState extends State<GhostPage> {
   }
 }
 
+class GlobePainter extends CustomPainter {
+  final int tick; GlobePainter(this.tick);
+  @override void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2), r = size.width / 2 - 3;
+    const purple = Color(0xFFA855F7);
+    canvas.drawCircle(center, r, Paint()..color = purple.withOpacity(0.12));
+    canvas.drawCircle(center, r, Paint()..color = purple.withOpacity(0.9)
+      ..style = PaintingStyle.stroke..strokeWidth = 1.4);
+    final line = Paint()..color = purple.withOpacity(0.45)
+      ..style = PaintingStyle.stroke..strokeWidth = 0.8;
+    for (final f in const [-0.66, -0.33, 0.0, 0.33, 0.66]) {
+      final y = center.dy + f * r, w = r * sqrt(1 - f * f);
+      canvas.drawOval(Rect.fromCenter(center: Offset(center.dx, y), width: w * 2, height: w * 0.36), line);
+    }
+    final phase = tick * 0.06;
+    for (var i = 0; i < 6; i++) {
+      final a = phase + i * pi / 6;
+      final w = (r * cos(a)).abs();
+      canvas.drawOval(Rect.fromCenter(center: center, width: max(w * 2, 0.1), height: r * 2), line);
+    }
+    final rnd = Random(42);
+    final dot = Paint()..color = Colors.white.withOpacity(0.85);
+    for (var i = 0; i < 90; i++) {
+      final lat = (rnd.nextDouble() - 0.5) * pi * 0.9;
+      final lon = rnd.nextDouble() * 2 * pi + phase;
+      if (cos(lon) <= 0) continue;
+      canvas.drawCircle(Offset(center.dx + r * cos(lat) * sin(lon), center.dy - r * sin(lat)), 1.3, dot);
+    }
+  }
+  @override bool shouldRepaint(GlobePainter old) => old.tick != tick;
+}
 class MatrixPainter extends CustomPainter {
   final int tick; MatrixPainter(this.tick);
   @override void paint(Canvas canvas, Size size) {
-    const chars = 'アイウエオカキクケコサシスセソ0123456789ABCDEFXYZ';
-    final cols = (size.width / 11).floor(), rows = (size.height / 11).floor();
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#%&*+=<>:/\\|';
+    final cols = (size.width / 8).floor(), rows = (size.height / 9).floor();
     for (var c = 0; c < cols; c++) {
-      final head = (tick * (1 + (c * 7) % 3) + c * 13) % (rows + 14);
       for (var r = 0; r < rows; r++) {
-        final dist = head - r;
-        if (dist < 0 || dist > 12) continue;
-        final ch = chars[Random(c * 1000 + r * 37 + (tick ~/ 2)).nextInt(chars.length)];
-        final opacity = dist == 0 ? 1.0 : (1 - dist / 13) * 0.85;
+        final rnd = Random(c * 1000 + r * 37 + tick ~/ 3);
+        final ch = chars[rnd.nextInt(chars.length)];
+        final bright = rnd.nextInt(10) == 0;
         TextPainter(text: TextSpan(text: ch, style: TextStyle(
-          color: dist == 0 ? Colors.white.withOpacity(opacity)
-              : const Color(0xFFA855F7).withOpacity(opacity),
-          fontFamily: 'monospace', fontSize: 9)), textDirection: TextDirection.ltr)
-          ..layout()..paint(canvas, Offset(c * 11.0, r * 11.0));
+          color: bright ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1).withOpacity(0.55 + rnd.nextDouble() * 0.45),
+          fontFamily: 'monospace', fontSize: 7)), textDirection: TextDirection.ltr)
+          ..layout()..paint(canvas, Offset(c * 8.0, r * 9.0));
       }
     }
   }
   @override bool shouldRepaint(MatrixPainter old) => old.tick != tick;
 }
-
 class ClockPainter extends CustomPainter {
   final DateTime now; ClockPainter(this.now);
   @override void paint(Canvas canvas, Size size) {
