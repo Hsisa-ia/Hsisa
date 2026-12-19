@@ -47,6 +47,19 @@ jobs:
         working-directory: app
         run: dart run flutter_launcher_icons
 
+      - name: Add keyboard sound
+        working-directory: app
+        run: |
+          mkdir -p assets
+          cp ../lightningbulb-spacebar-click-keyboard-199448.mp3 assets/key.mp3
+          python3 -c "
+          path = 'pubspec.yaml'
+          text = open(path).read()
+          if 'assets/key.mp3' not in text:
+              text = text.replace('  uses-material-design: true\n', '  uses-material-design: true\n  assets:\n    - assets/key.mp3\n', 1)
+              open(path, 'w').write(text)
+          "
+
       - name: Add internet permission and launcher
         run: |
           python3 -c "
