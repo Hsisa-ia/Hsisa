@@ -59,13 +59,10 @@ class _ChatPageState extends State<ChatPage> {
   HsisaMode mode = HsisaMode.chat;
   XFile? selectedImage;
   bool isLoading = false;
-
-  // for regenerate
   String? lastText;
   HsisaMode lastMode = HsisaMode.chat;
   Uint8List? lastImageBytes;
   String? lastMime;
-
   final List<ChatMessage> messages = [
     const ChatMessage('سلام! أنا Hsisa. نقدر نهضرو، نصاوبو تصاور خيالية، ونبدلو تصاورك.', false),
   ];
@@ -121,7 +118,6 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  // chat memory: last 20 text messages
   List<Map<String, String>> history() {
     final items = messages
         .where((m) => m.text.trim().isNotEmpty)
@@ -145,27 +141,16 @@ class _ChatPageState extends State<ChatPage> {
       final request = await client.postUrl(uri);
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json; charset=utf-8');
       request.headers.set('x-goog-api-key', geminiApiKey);
-
       final contents = <Map<String, dynamic>>[];
       if (chatHistory != null) {
         for (final h in chatHistory) {
-          contents.add({
-            'role': h['role'],
-            'parts': [
-              {'text': h['text']}
-            ],
-          });
+          contents.add({'role': h['role'], 'parts': [{'text': h['text']}]});
         }
       }
       contents.add({'role': 'user', 'parts': parts});
-
       final body = <String, dynamic>{'contents': contents};
       if (systemText != null) {
-        body['systemInstruction'] = {
-          'parts': [
-            {'text': systemText}
-          ]
-        };
+        body['systemInstruction'] = {'parts': [{'text': systemText}]};
       }
       body['generationConfig'] = isImage
           ? {'responseModalities': ['TEXT', 'IMAGE']}
@@ -242,17 +227,7 @@ class _ChatPageState extends State<ChatPage> {
       final choices = decoded['choices'] as List<dynamic>?;
       final content = choices?.first['message']?['content']?.toString() ?? '';
       if (content.isEmpty) return {'_error': 'EMPTY'};
-      return {
-        'candidates': [
-          {
-            'content': {
-              'parts': [
-                {'text': content}
-              ]
-            }
-          }
-        ]
-      };
+      return {'candidates': [{'content': {'parts': [{'text': content}]}}]};
     } catch (e) {
       return {'_error': 'EXCEPTION: $e'};
     } finally {
@@ -311,14 +286,12 @@ class _ChatPageState extends State<ChatPage> {
     final HsisaMode sendMode;
     Uint8List? userImageBytes;
     String? mime;
-
     if (regenerate) {
       if (lastText == null) return;
       text = lastText!;
       sendMode = lastMode;
       userImageBytes = lastImageBytes;
       mime = lastMime;
-      // remove last AI answer so memory does not duplicate it
       if (messages.isNotEmpty && !messages.last.isUser) {
         setState(() => messages.removeLast());
       }
@@ -342,10 +315,8 @@ class _ChatPageState extends State<ChatPage> {
         selectedImage = null;
       });
     }
-
     setState(() => isLoading = true);
     scrollToBottom();
-
     try {
       if (sendMode == HsisaMode.chat) {
         final data = await callChatWithFallback(
@@ -384,8 +355,6 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> saveImage(Uint8List bytes) async {
     try {
-      final hasAccess = await Gal.hasAccess();
-      if (!hasAccess) await Gal.requestAccess();
       await Gal.putImageBytes(bytes, name: 'hsisa_${DateTime.now().millisecondsSinceEpoch}');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تحفظات التصويرة في Gallery ✅')));
@@ -563,18 +532,12 @@ class GhostPage extends StatefulWidget {
 }
 
 class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMixin {
-  // sha256 of the password, the password itself is not in the code
-  static const String passwordHash = 'REPLACE_WITH_HASH';
   static const Color green = Color(0xFF00FF41);
   static const Color dim = Color(0xFF00B32D);
 
   bool checkPassword(String text) {
-    // fallback until hash is set: compare hash of input
-    final hash = sha256.convert(utf8.encode(text)).toString();
-    if (passwordHash == 'REPLACE_WITH_HASH') {
-      return hash == sha256.convert(utf8.encode('_hsisa_')).toString();
-    }
-    return hash == passwordHash;
+    return sha256.convert(utf8.encode(text)).toString() ==
+        sha256.convert(utf8.encode('_hsisa_')).toString();
   }
 
   bool locked = true;
@@ -590,7 +553,7 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
   DateTime now = DateTime.now();
   Timer? clockTimer;
   Timer? autoTimer;
-  StreamSubscription<int>? batterySub;
+  Timer? batteryTimer;
   late final AnimationController spin;
   final ScrollController scroll = ScrollController();
   final ScrollController hackScroll = ScrollController();
@@ -648,7 +611,6 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     '',
   ];
   final List<String> hackLines = [];
-
   final List<AudioPlayer> players = List.generate(4, (_) => AudioPlayer());
   int playerIndex = 0;
   Uint8List? clickBytes;
@@ -692,6 +654,13 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     player.stop().then((_) => player.play(BytesSource(clickBytes!)));
   }
 
+  Future<void> readBattery() async {
+    try {
+      final level = await Battery().batteryLevel;
+      if (mounted) setState(() => batteryLevel = level);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
@@ -704,20 +673,15 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
       add(autoPool[autoIndex % autoPool.length]);
       autoIndex++;
     });
-    // real battery
-    Battery().batteryLevel.then((level) {
-      if (mounted) setState(() => batteryLevel = level);
-    }).catchError((_) {});
-    batterySub = Battery().onBatteryLevelChanged.listen((level) {
-      if (mounted) setState(() => batteryLevel = level);
-    }, onError: (_) {});
+    readBattery();
+    batteryTimer = Timer.periodic(const Duration(seconds: 30), (_) => readBattery());
   }
 
   @override
   void dispose() {
     clockTimer?.cancel();
     autoTimer?.cancel();
-    batterySub?.cancel();
+    batteryTimer?.cancel();
     spin.dispose();
     scroll.dispose();
     hackScroll.dispose();
@@ -958,7 +922,6 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     final suggestions = (locked || query.isEmpty)
         ? <dynamic>[]
         : allApps.where((app) => app.name.toLowerCase().contains(query)).take(8).toList();
-
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Padding(
         padding: EdgeInsets.fromLTRB(12, 6, 12, 4),
@@ -1217,14 +1180,12 @@ class ClockPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
     const green = Color(0xFF00FF41);
-
     final ring = Paint()
       ..color = green.withOpacity(0.85)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6;
     canvas.drawCircle(center, radius - 4, ring);
     canvas.drawCircle(center, radius - 18, ring..color = green.withOpacity(0.35));
-
     for (var i = 0; i < 60; i++) {
       final angle = i * pi / 30;
       final long = i % 5 == 0;
@@ -1239,7 +1200,6 @@ class ClockPainter extends CustomPainter {
         p,
       );
     }
-
     void hand(double fraction, double length, double width, Color color) {
       final angle = fraction * 2 * pi - pi / 2;
       final p = Paint()
@@ -1248,7 +1208,6 @@ class ClockPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(center, center + Offset(cos(angle) * length, sin(angle) * length), p);
     }
-
     final ms = now.millisecond / 1000;
     hand((now.second + ms) / 60, radius - 24, 1.6, Colors.red);
     hand((now.minute + now.second / 60) / 60, radius - 34, 3, green);
