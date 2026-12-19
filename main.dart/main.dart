@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:installed_apps/installed_apps.dart';
 
 const String geminiApiKey = String.fromEnvironment('GEMINI_API_KEY');
 const String groqApiKey = String.fromEnvironment('GROQ_API_KEY');
@@ -495,6 +496,17 @@ class _ChatPageState extends State<ChatPage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF141422),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.terminal, color: Color(0xFF00FF41)),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const GhostPage()),
+              );
+            },
+          ),
+        ],
         title: const Row(
           children: [
             CircleAvatar(
@@ -678,6 +690,144 @@ class _ChatPageState extends State<ChatPage> {
                       backgroundColor: const Color(0xFF8B5CF6),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.all(14),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class GhostPage extends StatefulWidget {
+  const GhostPage({super.key});
+
+  @override
+  State<GhostPage> createState() => _GhostPageState();
+}
+
+class _GhostPageState extends State<GhostPage> {
+  final TextEditingController cmd = TextEditingController();
+  final ScrollController scroll = ScrollController();
+  final List<String> lines = [
+    'GHOST-UI v1.0',
+    'Type "help" to see commands',
+    '',
+  ];
+
+  @override
+  void dispose() {
+    cmd.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void add(String text) {
+    setState(() => lines.add(text));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) {
+        scroll.jumpTo(scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  Future<void> run() async {
+    var text = cmd.text.trim().toLowerCase();
+    if (text.startsWith('/')) text = text.substring(1);
+    if (text.isEmpty) return;
+    cmd.clear();
+    add('ghost@hsisa:~\$ $text');
+
+    if (text == 'help') {
+      add('help - apps - clear');
+      add('Or type any app name: instagram, whatsapp, anime slayer');
+      return;
+    }
+    if (text == 'clear') {
+      setState(() => lines.clear());
+      return;
+    }
+
+    final apps = await InstalledApps.getInstalledApps();
+
+    if (text == 'apps') {
+      for (final app in apps) {
+        add(app.name);
+      }
+      return;
+    }
+
+    final aliases = {'ig': 'instagram', 'wa': 'whatsapp'};
+    final search = aliases[text] ?? text;
+    final found = apps.where(
+      (app) => app.name.toLowerCase().contains(search),
+    );
+
+    if (found.isEmpty) {
+      add('App not found: $text');
+      return;
+    }
+
+    add('Opening ${found.first.name}...');
+    await InstalledApps.startApp(found.first.packageName);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xFF00FF41);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        iconTheme: const IconThemeData(color: green),
+        title: const Text(
+          'GHOST-UI',
+          style: TextStyle(color: green, fontFamily: 'monospace'),
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              controller: scroll,
+              padding: const EdgeInsets.all(12),
+              itemCount: lines.length,
+              itemBuilder: (_, i) => Text(
+                lines[i],
+                style: const TextStyle(
+                  color: green,
+                  fontFamily: 'monospace',
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  const Text(
+                    'ghost@hsisa:~\$ ',
+                    style: TextStyle(color: green, fontFamily: 'monospace'),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: cmd,
+                      autofocus: true,
+                      style: const TextStyle(
+                        color: green,
+                        fontFamily: 'monospace',
+                      ),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                      ),
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => run(),
                     ),
                   ),
                 ],
