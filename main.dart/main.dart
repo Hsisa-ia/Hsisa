@@ -32,7 +32,7 @@ class HsisaApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFF0B0B12),
         colorScheme: const ColorScheme.dark(primary: Color(0xFF8B5CF6), secondary: Color(0xFF22D3EE)),
       ),
-      home: const ChatPage(),
+      home: const GhostPage(),
     );
   }
 }
@@ -417,108 +417,121 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF141422),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.terminal, color: Color(0xFF00FF41)),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GhostPage())),
-          ),
-        ],
-        title: const Row(children: [
-          CircleAvatar(backgroundColor: Color(0xFF8B5CF6), child: Icon(Icons.auto_awesome, color: Colors.white)),
-          SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Hsisa', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            Text('هضرة • تصاور • تعديل', style: TextStyle(fontSize: 13, color: Colors.white70)),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const GhostPage()),
+        );
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: const Color(0xFF141422),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.terminal, color: Color(0xFF00FF41)),
+              onPressed: () => Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (_) => const GhostPage()),
+              ),
+            ),
+          ],
+          title: const Row(children: [
+            CircleAvatar(backgroundColor: Color(0xFF8B5CF6), child: Icon(Icons.auto_awesome, color: Colors.white)),
+            SizedBox(width: 12),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Hsisa', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              Text('هضرة • تصاور • تعديل', style: TextStyle(fontSize: 13, color: Colors.white70)),
+            ]),
           ]),
+        ),
+        body: Column(children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(color: const Color(0xFF1E1E2E), borderRadius: BorderRadius.circular(18)),
+              child: Row(children: [
+                modeButton('هضرة', HsisaMode.chat, Icons.chat),
+                modeButton('صاوب تصويرة', HsisaMode.image, Icons.image),
+                modeButton('بدل تصويرة', HsisaMode.edit, Icons.edit),
+              ]),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              controller: scrollController,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: messages.length + (isLoading ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == messages.length) {
+                  return const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 10), Text('Hsisa كيفكر...')])));
+                }
+                final message = messages[index];
+                final isLastAi = !message.isUser && index == messages.length - 1;
+                return Align(
+                  alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 6),
+                    padding: const EdgeInsets.all(12),
+                    constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
+                    decoration: BoxDecoration(color: message.isUser ? const Color(0xFF7C3AED) : const Color(0xFF1E1E2E), borderRadius: BorderRadius.circular(20)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if (message.imageBytes != null)
+                        InkWell(
+                          onTap: () => zoomImage(message.imageBytes!),
+                          child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(message.imageBytes!)),
+                        ),
+                      if (message.imageBytes != null) const SizedBox(height: 8),
+                      SelectableText(message.text, style: const TextStyle(fontSize: 16, height: 1.5)),
+                      if (!message.isUser)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Wrap(children: [
+                            smallBtn(Icons.copy, 'Copy', () {
+                              Clipboard.setData(ClipboardData(text: message.text));
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تكوبا ✅')));
+                            }),
+                            if (message.imageBytes != null)
+                              smallBtn(Icons.download, 'Save', () => saveImage(message.imageBytes!)),
+                            if (isLastAi && lastText != null && !isLoading)
+                              smallBtn(Icons.refresh, 'Regenerate', () => sendMessage(regenerate: true)),
+                          ]),
+                        ),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (selectedImage != null)
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(color: const Color(0xFF1E1E2E), borderRadius: BorderRadius.circular(16)),
+              child: Row(children: [
+                ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(selectedImage!.path), width: 55, height: 55, fit: BoxFit.cover)),
+                const SizedBox(width: 10),
+                const Expanded(child: Text('التصويرة واجدة. كتب شنو بغيتي نبدل فيها.')),
+                IconButton(onPressed: () => setState(() => selectedImage = null), icon: const Icon(Icons.close)),
+              ]),
+            ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(children: [
+                IconButton.filled(onPressed: pickImage, icon: const Icon(Icons.add_photo_alternate), style: IconButton.styleFrom(backgroundColor: const Color(0xFF1E1E2E), foregroundColor: Colors.white, padding: const EdgeInsets.all(12))),
+                const SizedBox(width: 8),
+                Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4, textInputAction: TextInputAction.send, onSubmitted: (_) => sendMessage(), decoration: InputDecoration(hintText: modeHint, filled: true, fillColor: const Color(0xFF1E1E2E), border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)))),
+                const SizedBox(width: 8),
+                IconButton.filled(onPressed: isLoading ? null : () => sendMessage(), icon: const Icon(Icons.send), style: IconButton.styleFrom(backgroundColor: const Color(0xFF8B5CF6), foregroundColor: Colors.white, padding: const EdgeInsets.all(14))),
+              ]),
+            ),
+          ),
         ]),
       ),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: const Color(0xFF1E1E2E), borderRadius: BorderRadius.circular(18)),
-            child: Row(children: [
-              modeButton('هضرة', HsisaMode.chat, Icons.chat),
-              modeButton('صاوب تصويرة', HsisaMode.image, Icons.image),
-              modeButton('بدل تصويرة', HsisaMode.edit, Icons.edit),
-            ]),
-          ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            controller: scrollController,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: messages.length + (isLoading ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (index == messages.length) {
-                return const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)), SizedBox(width: 10), Text('Hsisa كيفكر...')])));
-              }
-              final message = messages[index];
-              final isLastAi = !message.isUser && index == messages.length - 1;
-              return Align(
-                alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
-                child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 6),
-                  padding: const EdgeInsets.all(12),
-                  constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
-                  decoration: BoxDecoration(color: message.isUser ? const Color(0xFF7C3AED) : const Color(0xFF1E1E2E), borderRadius: BorderRadius.circular(20)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    if (message.imageBytes != null)
-                      InkWell(
-                        onTap: () => zoomImage(message.imageBytes!),
-                        child: ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(message.imageBytes!)),
-                      ),
-                    if (message.imageBytes != null) const SizedBox(height: 8),
-                    SelectableText(message.text, style: const TextStyle(fontSize: 16, height: 1.5)),
-                    if (!message.isUser)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Wrap(children: [
-                          smallBtn(Icons.copy, 'Copy', () {
-                            Clipboard.setData(ClipboardData(text: message.text));
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تكوبا ✅')));
-                          }),
-                          if (message.imageBytes != null)
-                            smallBtn(Icons.download, 'Save', () => saveImage(message.imageBytes!)),
-                          if (isLastAi && lastText != null && !isLoading)
-                            smallBtn(Icons.refresh, 'Regenerate', () => sendMessage(regenerate: true)),
-                        ]),
-                      ),
-                  ]),
-                ),
-              );
-            },
-          ),
-        ),
-        if (selectedImage != null)
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: const Color(0xFF1E1E2E), borderRadius: BorderRadius.circular(16)),
-            child: Row(children: [
-              ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(selectedImage!.path), width: 55, height: 55, fit: BoxFit.cover)),
-              const SizedBox(width: 10),
-              const Expanded(child: Text('التصويرة واجدة. كتب شنو بغيتي نبدل فيها.')),
-              IconButton(onPressed: () => setState(() => selectedImage = null), icon: const Icon(Icons.close)),
-            ]),
-          ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            child: Row(children: [
-              IconButton.filled(onPressed: pickImage, icon: const Icon(Icons.add_photo_alternate), style: IconButton.styleFrom(backgroundColor: const Color(0xFF1E1E2E), foregroundColor: Colors.white, padding: const EdgeInsets.all(12))),
-              const SizedBox(width: 8),
-              Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4, textInputAction: TextInputAction.send, onSubmitted: (_) => sendMessage(), decoration: InputDecoration(hintText: modeHint, filled: true, fillColor: const Color(0xFF1E1E2E), border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14)))),
-              const SizedBox(width: 8),
-              IconButton.filled(onPressed: isLoading ? null : () => sendMessage(), icon: const Icon(Icons.send), style: IconButton.styleFrom(backgroundColor: const Color(0xFF8B5CF6), foregroundColor: Colors.white, padding: const EdgeInsets.all(14))),
-            ]),
-          ),
-        ),
-      ]),
     );
   }
 }
@@ -545,19 +558,23 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
   bool busy = false;
   bool showIntro = false;
   bool showHack = false;
-  int introStep = 0;
+  int introPhase = 0;
   int autoIndex = 0;
   int batteryLevel = -1;
   String input = '';
   String lockMsg = 'ENTER PASSWORD';
   DateTime now = DateTime.now();
   Timer? clockTimer;
-  Timer? autoTimer;
+  Timer? sideTimer;
   Timer? batteryTimer;
   late final AnimationController spin;
   final ScrollController scroll = ScrollController();
+  final ScrollController sideScroll = ScrollController();
   final ScrollController hackScroll = ScrollController();
+  final ScrollController introScroll = ScrollController();
   List<dynamic> allApps = [];
+  final List<String> introLines = [];
+  final List<String> sideLines = [];
 
   static const List<String> autoPool = [
     'auto eth1',
@@ -567,40 +584,32 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     '    ipv4: 192.168.1.42/24',
     '    ipv6: fe80::d3:1f0:52ac:fe22/64',
     '    gateway: 192.168.1.1',
-    '    dns_servers: ["2606:4700:4700::1111", "8.8.8.8"]',
+    '    dns: 8.8.8.8',
     '  }',
     '}',
     'fs {',
-    '  root: {',
-    '    device: /dev/sda1',
-    '    mount_point: /',
-    '    fs_type: ext5',
-    '    options: noob_no_errors',
-    '  }',
-    '  secret_data: {',
-    '    device: /dev/sdb1',
-    '    mount_point: /mnt/secret',
-    '    fs_type: crypto_fs',
-    '    options: encrypt_it_all',
-    '  }',
+    '  root: /dev/sda1',
+    '  secret: /dev/sdb1',
+    '  mount: /mnt/secret',
+    '  type: crypto_fs',
     '}',
-    'ssh-keygen -t rsa -b 4096',
-    'ssh-copy-id elitehacker@192.168.1.10',
+    'ssh-keygen -t rsa',
     'secrets {',
-    '  password_root: "**********"',
-    '  admin_backdoor: "letmein"',
+    '  root: "**********"',
+    '  backdoor: "letmein"',
     '}',
     'dnsspoof -i eth0',
-    'export http_proxy="http://proxy-hq.myevilcorp:8080"',
+    'proxy: 8080',
     'iface eth2 {',
-    '  address 172.16.0.69',
-    '  netmask 255.255.255.0',
+    '  addr 172.16.0.69',
+    '  mask 255.255.255.0',
     '}',
     'SocksPort 9050',
-    'users {',
-    '  hsisa: { uid: 1001, gid: 1001, shell: /bin/bash }',
-    '  ghost: { uid: 1337, gid: 1337, shell: /bin/bash }',
-    '}',
+    'users { hsisa, ghost }',
+    'ping 192.168.1.1 OK',
+    'trace route ... OK',
+    'decrypt [████] 100%',
+    'sync core 3 :: 77%',
     '',
   ];
 
@@ -608,6 +617,7 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     'Initializing quantum encryption...',
     'Access granted.',
     'Ghost Console version 2.0-h',
+    'Type /play go + first & last letter, ex: /play go im',
     '',
   ];
   final List<String> hackLines = [];
@@ -617,7 +627,7 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
 
   Uint8List makeClick() {
     const sampleRate = 44100;
-    const durationMs = 55;
+    const durationMs = 95;
     final samples = sampleRate * durationMs ~/ 1000;
     final data = ByteData(44 + samples * 2);
     void writeString(int offset, String s) {
@@ -635,12 +645,14 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     data.setUint16(34, 16, Endian.little);
     writeString(36, 'data');
     data.setUint32(40, samples * 2, Endian.little);
-    final rnd = Random(7);
+    final rnd = Random(11);
+    double noise = 0;
     for (var i = 0; i < samples; i++) {
       final t = i / sampleRate;
-      final decay = exp(-t * 90);
-      final wave = sin(2 * pi * 2200 * t) * 0.6 + (rnd.nextDouble() * 2 - 1) * 0.4;
-      final value = (wave * decay * 28000).clamp(-32767, 32767).toInt();
+      final decay = exp(-t * 42);
+      noise = noise * 0.72 + (rnd.nextDouble() * 2 - 1) * 0.28;
+      final wave = sin(2 * pi * 165 * t) * 0.75 + sin(2 * pi * 330 * t) * 0.25 + noise * 0.55;
+      final value = (wave * decay * 30000).clamp(-32767, 32767).toInt();
       data.setInt16(44 + i * 2, value, Endian.little);
     }
     return data.buffer.asUint8List();
@@ -668,10 +680,16 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     clockTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
       if (mounted) setState(() => now = DateTime.now());
     });
-    autoTimer = Timer.periodic(const Duration(milliseconds: 650), (_) {
+    sideTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
       if (!mounted || locked || showIntro || showHack) return;
-      add(autoPool[autoIndex % autoPool.length]);
-      autoIndex++;
+      setState(() {
+        sideLines.add(autoPool[autoIndex % autoPool.length]);
+        autoIndex++;
+        if (sideLines.length > 120) sideLines.removeRange(0, sideLines.length - 120);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (sideScroll.hasClients) sideScroll.jumpTo(sideScroll.position.maxScrollExtent);
+      });
     });
     readBattery();
     batteryTimer = Timer.periodic(const Duration(seconds: 30), (_) => readBattery());
@@ -680,11 +698,13 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
   @override
   void dispose() {
     clockTimer?.cancel();
-    autoTimer?.cancel();
+    sideTimer?.cancel();
     batteryTimer?.cancel();
     spin.dispose();
     scroll.dispose();
+    sideScroll.dispose();
     hackScroll.dispose();
+    introScroll.dispose();
     for (final p in players) p.dispose();
     super.dispose();
   }
@@ -706,26 +726,67 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
       if (input.isNotEmpty) setState(() => input = input.substring(0, input.length - 1));
     } else if (key == '⏎') {
       submit();
+      return;
     } else if (key == 'SPACE') {
       setState(() => input += ' ');
     } else if (key == '⇧' || key == '123' || key == '#+=') {
+      return;
     } else {
       setState(() => input += key);
+    }
+    if (!locked && key.length == 1) {
+      final code = key.codeUnitAt(0);
+      add('> key [$key] 0x${code.toRadixString(16)} :: signal ${40 + Random().nextInt(60)}% :: buffer "$input"');
     }
   }
 
   Future<void> playIntro() async {
+    final rnd = Random();
     setState(() {
       showIntro = true;
-      introStep = 0;
+      introPhase = 0;
+      introLines.clear();
     });
-    for (var i = 1; i <= 10; i++) {
-      await Future.delayed(const Duration(milliseconds: 260));
+    final boot = <String>[
+      '[    0.000000] GHOST-UI kernel 6.6.6-hsisa booting',
+      '[    0.012431] CPU0: quantum core detected',
+      '[    0.024118] Memory: 8192MB available',
+      '[    0.031902] PCI: probing devices...',
+      '[    0.045667] eth0: link up 1000Mbps full duplex',
+      '[    0.058201] wlan0: associated, signal -42 dBm',
+      '[    0.071334] EXT4-fs (sda1): mounted filesystem',
+      '[    0.089112] crypto_fs: secret volume unlocked',
+      '[    0.102540] Loading module ghost_console.ko',
+      '[    0.118773] Loading module keyboard_hack.ko',
+      '[    0.134209] Loading module app_launcher.ko',
+      '[    0.149881] systemd[1]: Started Ghost Display Manager',
+      '[    0.163402] systemd[1]: Reached target Graphical Interface',
+      '[    0.178990] tor[1337]: Bootstrapped 100% (done)',
+      '[    0.192341] ssh: listening on port 22',
+      '[    0.207665] firewall: rules loaded, 0 dropped',
+      '[    0.221018] battery: monitoring started',
+      '[    0.236554] globe: rendering earth... OK',
+      '[    0.251207] clock: synchronized',
+      '[    0.268431] user hsisa authenticated',
+      '[    0.284990] Starting GHOST-UI session...',
+    ];
+    for (final line in boot) {
       if (!mounted) return;
-      setState(() => introStep = i);
-      keySound();
+      setState(() => introLines.add(line));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (introScroll.hasClients) introScroll.jumpTo(introScroll.position.maxScrollExtent);
+      });
+      if (rnd.nextBool()) keySound();
+      await Future.delayed(const Duration(milliseconds: 110));
     }
-    await Future.delayed(const Duration(milliseconds: 700));
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    setState(() => introPhase = 1);
+    keySound();
+    await Future.delayed(const Duration(milliseconds: 1400));
+    if (!mounted) return;
+    setState(() => introPhase = 2);
+    await Future.delayed(const Duration(milliseconds: 1300));
     if (mounted) setState(() => showIntro = false);
   }
 
@@ -735,7 +796,12 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     if (locked) {
       if (checkPassword(text)) {
         if (exitMode) {
-          if (mounted) Navigator.pop(context);
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const ChatPage()),
+            );
+          }
         } else {
           setState(() {
             locked = false;
@@ -751,7 +817,7 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
         }
       } else {
         HapticFeedback.heavyImpact();
-        setState(() => lockMsg = 'ACCESS DENIED // TRY AGAIN');
+        setState(() => lockMsg = exitMode ? 'ACCESS DENIED // WRONG EXIT CODE' : 'ACCESS DENIED // TRY AGAIN');
       }
       return;
     }
@@ -775,18 +841,20 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
       'sync core ${rnd.nextInt(8)} :: ${40 + rnd.nextInt(60)}%',
       'quantum tunnel established :: port 9050',
       'verifying signature ............ OK',
+      'ssh-keygen -t rsa -b 4096',
+      'dnsspoof -i eth0 :: spoofing...',
       'opening $appName ...',
     ];
-    for (var i = 0; i < 46; i++) {
+    for (var i = 0; i < 100; i++) {
       if (!mounted) return;
       setState(() => hackLines.add(templates[rnd.nextInt(templates.length)]));
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (hackScroll.hasClients) hackScroll.jumpTo(hackScroll.position.maxScrollExtent);
       });
-      await Future.delayed(const Duration(milliseconds: 140));
+      await Future.delayed(const Duration(milliseconds: 95));
     }
     setState(() => hackLines.add('> LAUNCHING $appName'));
-    await Future.delayed(const Duration(milliseconds: 600));
+    await Future.delayed(const Duration(milliseconds: 500));
     if (mounted) setState(() => showHack = false);
   }
 
@@ -813,13 +881,14 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
   }
 
   Future<void> runCommand(String raw) async {
-    var text = raw.toLowerCase();
+    var text = raw.toLowerCase().trim();
     if (text.startsWith('/')) text = text.substring(1);
     if (text.isEmpty) return;
-    add('ghost@hsisa:~\$ $text');
+    add('ghost@hsisa:~\$ /$text');
     if (text == 'help') {
       add('help - apps - clear - exit');
-      add('Or type any app name: instagram, whatsapp, anime slayer');
+      add('/play go im  -> Instagram (first + last letter)');
+      add('/play go wp  -> WhatsApp');
       return;
     }
     if (text == 'clear') {
@@ -830,7 +899,8 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
       setState(() {
         locked = true;
         exitMode = true;
-        lockMsg = 'ENTER PASSWORD TO EXIT';
+        lockMsg = 'ENTER EXIT CODE';
+        input = '';
       });
       return;
     }
@@ -845,6 +915,32 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
     if (text == 'apps') {
       for (final app in allApps) add(app.name);
       setState(() => busy = false);
+      return;
+    }
+    if (text.startsWith('play go')) {
+      final code = text.substring('play go'.length).trim();
+      if (code.length < 2) {
+        add('Usage: /play go + first & last letter, ex: /play go im');
+        setState(() => busy = false);
+        return;
+      }
+      final first = code[0];
+      final last = code[1];
+      final found = allApps.where((app) {
+        final name = app.name.toLowerCase().trim();
+        return name.isNotEmpty && name[0] == first && name[name.length - 1] == last;
+      }).toList();
+      if (found.isEmpty) {
+        add('No app starting with "$first" and ending with "$last"');
+        setState(() => busy = false);
+        return;
+      }
+      if (found.length > 1) {
+        add('Found ${found.length}: ${found.map((a) => a.name).join(', ')}');
+        add('Opening first: ${found.first.name}');
+      }
+      setState(() => busy = false);
+      await launchApp(found.first);
       return;
     }
     final aliases = {'ig': 'instagram', 'wa': 'whatsapp'};
@@ -867,7 +963,6 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
       add('config { theme: ghost_green, sound: on, password: **** }');
     } else if (label == 'themes') {
       add('themes: [ghost_green] [aris_blue] [matrix]');
-      add('current theme: ghost_green');
     } else if (label == 'QR Scan') {
       add('QR scanner module loading... camera permission required');
     } else if (label == 'New Folder') {
@@ -978,11 +1073,66 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
       child: Column(children: [
         for (final row in rows) Row(children: [for (final k in row) keyBtn(k)]),
         Row(children: [
+          keyBtn('/', flex: 1),
           keyBtn('123', flex: 2),
           keyBtn('SPACE', flex: 5),
           keyBtn('#+=', flex: 2),
         ]),
       ]),
+    );
+  }
+
+  Widget globe(double size) {
+    return AnimatedBuilder(
+      animation: spin,
+      builder: (_, child) => Transform.rotate(angle: spin.value * 2 * pi, child: child),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: green.withOpacity(0.7)),
+          boxShadow: [BoxShadow(color: green.withOpacity(0.35), blurRadius: 14)],
+        ),
+        alignment: Alignment.center,
+        child: Text('🌍', style: TextStyle(fontSize: size * 0.78)),
+      ),
+    );
+  }
+
+  Widget lockScreen() {
+    return Expanded(
+      child: Container(
+        color: Colors.black,
+        alignment: Alignment.center,
+        child: Container(
+          width: 300,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+          decoration: BoxDecoration(
+            border: Border.all(color: green, width: 1.6),
+            boxShadow: [BoxShadow(color: green.withOpacity(0.35), blurRadius: 22)],
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.lock, color: green, size: 52),
+            const SizedBox(height: 16),
+            Text(exitMode ? 'GHOST // EXIT LOCK' : 'GHOST // LOCKED',
+                style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 15, letterSpacing: 2)),
+            const SizedBox(height: 10),
+            Text(lockMsg,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 13, letterSpacing: 1)),
+            const SizedBox(height: 20),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(border: Border.all(color: dim)),
+              alignment: Alignment.center,
+              child: Text(input.isEmpty ? '_ _ _ _ _ _ _' : '●' * input.length,
+                  style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 24, letterSpacing: 4)),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 
@@ -1001,7 +1151,7 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
           setState(() {
             locked = true;
             exitMode = true;
-            lockMsg = 'ENTER PASSWORD TO EXIT';
+            lockMsg = 'ENTER EXIT CODE';
             input = '';
           });
         } else if (locked && !exitMode) {
@@ -1013,101 +1163,112 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
         body: SafeArea(
           child: Stack(children: [
             Column(children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(
-                    width: 165,
-                    height: 165,
-                    child: Stack(alignment: Alignment.center, children: [
-                      CustomPaint(size: const Size(165, 165), painter: ClockPainter(now)),
-                      Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Text(days[now.weekday - 1], style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 12, letterSpacing: 2)),
-                        Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(time, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 27, fontWeight: FontWeight.bold)),
-                          const SizedBox(width: 3),
-                          Text(sec, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)),
+              if (locked) lockScreen(),
+              if (!locked) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(
+                      width: 165,
+                      height: 165,
+                      child: Stack(alignment: Alignment.center, children: [
+                        CustomPaint(size: const Size(165, 165), painter: ClockPainter(now)),
+                        Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Text(days[now.weekday - 1], style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 12, letterSpacing: 2)),
+                          Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            Text(time, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 27, fontWeight: FontWeight.bold)),
+                            const SizedBox(width: 3),
+                            Text(sec, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)),
+                          ]),
+                          Text('${now.day}', style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 13)),
                         ]),
-                        Text('${now.day}', style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 13)),
                       ]),
-                      Positioned(
-                        right: 2,
-                        bottom: 8,
-                        child: AnimatedBuilder(
-                          animation: spin,
-                          builder: (_, child) => Transform.rotate(angle: spin.value * 2 * pi, child: child),
-                          child: const Text('🌍', style: TextStyle(fontSize: 30)),
-                        ),
-                      ),
-                    ]),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(children: [
-                      statRow('BAT', barsFor(bat), '$bat%'),
-                      statRow('MEM', '████░░░░░░', '3650 MB'),
-                      statRow('ROM', '███░░░░░░░', '244 GB'),
-                      statRow('WIFI', '████████░░', 'SIG 77'),
-                      const SizedBox(height: 6),
-                      Container(
-                        color: green,
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                        child: const Row(children: [
-                          SizedBox(width: 42, child: Text('PID', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
-                          Expanded(child: Text('NAME', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
-                          SizedBox(width: 74, child: Text('STATUS', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
-                          Text('VmRSS', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(children: [
+                        Row(children: [
+                          Expanded(child: Column(children: [
+                            statRow('BAT', barsFor(bat), '$bat%'),
+                            statRow('MEM', '████░░░░░░', '3650 MB'),
+                            statRow('ROM', '███░░░░░░░', '244 GB'),
+                            statRow('WIFI', '████████░░', 'SIG 77'),
+                          ])),
+                          const SizedBox(width: 6),
+                          globe(58),
                         ]),
+                        const SizedBox(height: 6),
+                        Container(
+                          color: green,
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          child: const Row(children: [
+                            SizedBox(width: 42, child: Text('PID', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
+                            Expanded(child: Text('NAME', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
+                            SizedBox(width: 74, child: Text('STATUS', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold))),
+                            Text('VmRSS', style: TextStyle(color: Colors.black, fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold)),
+                          ]),
+                        ),
+                        pidRow('3102', 'android.system', 'R (running)', '987995 kB'),
+                        pidRow('2801', 'android.phone', 'I (idle)', '251923 kB'),
+                        pidRow('3011', 'system.wifi', 'I (idle)', '384856 kB'),
+                        pidRow('3801', 'ghost.monitor', 'R (running)', '908382 kB'),
+                        pidRow('1903', 'system.bat', 'R (running)', '646407 kB'),
+                        pidRow('2340', 'user.cache', 'I (idle)', '618374 kB'),
+                        pidRow('1034', 'android.int', 'R (running)', '294916 kB'),
+                        pidRow('2089', 'sys.data', 'I (idle)', '395473 kB'),
+                      ]),
+                    ),
+                  ]),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('⚒ console', style: TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(
+                        flex: 7,
+                        child: Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
+                          child: ListView.builder(
+                            controller: scroll,
+                            itemCount: lines.length,
+                            itemBuilder: (_, i) => Text(lines[i],
+                                style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 12.5, height: 1.35)),
+                          ),
+                        ),
                       ),
-                      pidRow('3102', 'android.system', 'R (running)', '987995 kB'),
-                      pidRow('2801', 'android.phone', 'I (idle)', '251923 kB'),
-                      pidRow('3011', 'system.wifi', 'I (idle)', '384856 kB'),
-                      pidRow('3801', 'ghost.monitor', 'R (running)', '908382 kB'),
-                      pidRow('1903', 'system.bat', 'R (running)', '646407 kB'),
-                      pidRow('2340', 'user.cache', 'I (idle)', '618374 kB'),
-                      pidRow('1034', 'android.int', 'R (running)', '294916 kB'),
-                      pidRow('2089', 'sys.data', 'I (idle)', '395473 kB'),
-                      pidRow('2301', 'sys.usr', 'I (idle)', '842978 kB'),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 3,
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
+                          child: ListView.builder(
+                            controller: sideScroll,
+                            itemCount: sideLines.length,
+                            itemBuilder: (_, i) => Text(sideLines[i],
+                                style: const TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9.5, height: 1.3)),
+                          ),
+                        ),
+                      ),
                     ]),
                   ),
-                ]),
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('⚒ console', style: TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)),
                 ),
-              ),
-              Expanded(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 10),
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
-                  child: locked
-                      ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          const Icon(Icons.lock, color: green, size: 46),
-                          const SizedBox(height: 12),
-                          Text(lockMsg, style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 15, letterSpacing: 1)),
-                          const SizedBox(height: 14),
-                          Text(input.isEmpty ? '_ _ _ _ _ _ _' : '●' * input.length,
-                              style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 24, letterSpacing: 4)),
-                        ])
-                      : ListView.builder(
-                          controller: scroll,
-                          itemCount: lines.length,
-                          itemBuilder: (_, i) => Text(lines[i],
-                              style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 12.5, height: 1.35)),
-                        ),
-                ),
-              ),
-              systemResult(),
+                systemResult(),
+              ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: Row(children: [
                   Expanded(
                     child: Text(
-                      input.isEmpty ? 'Search App here' : (locked ? '●' * input.length : input),
+                      input.isEmpty ? (locked ? 'Enter code' : '/play go im') : (locked ? '●' * input.length : input),
                       style: TextStyle(
                         color: input.isEmpty ? dim : green,
                         fontFamily: 'monospace',
@@ -1140,18 +1301,34 @@ class _GhostPageState extends State<GhostPage> with SingleTickerProviderStateMix
             if (showIntro)
               Container(
                 color: Colors.black,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.all(24),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Text('WELCOME', style: TextStyle(color: green, fontFamily: 'monospace', fontSize: 44, fontWeight: FontWeight.bold, letterSpacing: 6)),
-                  const Text('HSISA', style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 44, fontWeight: FontWeight.bold, letterSpacing: 10)),
-                  const SizedBox(height: 24),
-                  Text('█' * introStep + '░' * (10 - introStep),
-                      style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 22)),
-                  const SizedBox(height: 12),
-                  Text('LOADING GHOST-OS ${introStep * 10}%',
-                      style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14, letterSpacing: 2)),
-                ]),
+                padding: const EdgeInsets.all(18),
+                child: introPhase == 0
+                    ? ListView.builder(
+                        controller: introScroll,
+                        itemCount: introLines.length,
+                        itemBuilder: (_, i) => Text(introLines[i],
+                            style: const TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 12, height: 1.4)),
+                      )
+                    : Center(
+                        child: introPhase == 1
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: green, width: 2),
+                                  boxShadow: [BoxShadow(color: green.withOpacity(0.5), blurRadius: 22)],
+                                ),
+                                child: const Text('GHOST-UI',
+                                    style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 34, fontWeight: FontWeight.bold, letterSpacing: 3)),
+                              )
+                            : Container(
+                                width: double.infinity,
+                                height: 260,
+                                decoration: BoxDecoration(border: Border.all(color: green.withOpacity(0.8))),
+                                alignment: Alignment.center,
+                                child: const Text('Welcome back, hsisa',
+                                    style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 17)),
+                              ),
+                      ),
               ),
             if (showHack)
               Container(
