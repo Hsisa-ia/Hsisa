@@ -53,7 +53,7 @@ Future<String?> aiText(String prompt, {String? system, List<Map<String,String>>?
           'contents': [if (hist != null) for (final h in hist) {'role': h['role'], 'parts': [{'text': h['text']}]},
             {'role': 'user', 'parts': [{'text': prompt}]}],
           'generationConfig': {'maxOutputTokens': tokens, 'temperature': 0.7}})));
-        final res = await req.close().timeout(const Duration(seconds: 40));
+        final res = await req.close().timeout(const Duration(seconds: 20));
         final txt = await res.transform(utf8.decoder).join();
         if (res.statusCode == 200) {
           final d = jsonDecode(txt) as Map<String, dynamic>;
@@ -76,7 +76,7 @@ Future<String?> aiText(String prompt, {String? system, List<Map<String,String>>?
         if (system != null) {'role': 'system', 'content': system},
         if (hist != null) for (final h in hist) {'role': h['role'] == 'model' ? 'assistant' : 'user', 'content': h['text']},
         {'role': 'user', 'content': prompt}]})));
-      final res = await req.close().timeout(const Duration(seconds: 40));
+      final res = await req.close().timeout(const Duration(seconds: 20));
       final txt = await res.transform(utf8.decoder).join();
       if (res.statusCode == 200) {
         final d = jsonDecode(txt) as Map<String, dynamic>;
@@ -317,19 +317,23 @@ class _GhostPageState extends State<GhostPage> {
   static Color purple = const Color(0xFFA855F7), dim = const Color(0xFF7C3AED);
   static const green = Color(0xFF22C55E);
   bool locked = !sessionUnlocked, exitMode = false, busy = false, showIntro = false,
-      liveLine = false, filesMode = false, namingFolder = false, writingNote = false, searching = false, shift = false;
-  int introPhase = 0, autoIndex = 0, tick = 0, reveal = sessionUnlocked ? 5 : 0, playerIndex = 0, histIndex = -1, kbMode = 0;
+      liveLine = false, filesMode = false, namingFolder = false, writingNote = false, searching = false, shift = false,
+      xMode = false;
+  int introPhase = 0, autoIndex = 0, tick = 0, reveal = sessionUnlocked ? 5 : 0, playerIndex = 0, histIndex = -1, kbMode = 0,
+      xCounter = 0;
   double consoleFont = 12.5;
-  String input = '', lockMsg = 'ENTER PASSWORD', lastGenerated = '', vaultQuery = '', pendingAction = '';
+  String input = '', lockMsg = 'ENTER PASSWORD', lastGenerated = '', vaultQuery = '', pendingAction = '',
+      welcomeGrey = '', welcomeGreen = '';
   String? renameFolderOld, renameFileOld;
   List<dynamic> pendingApps = [];
   DateTime now = DateTime.now();
-  Timer? clockTimer, sideTimer, tickTimer;
-  final scroll = ScrollController(), sideScroll = ScrollController(), introScroll = ScrollController();
+  Timer? clockTimer, sideTimer, tickTimer, xTimer, thinkTimer;
+  final scroll = ScrollController(), sideScroll = ScrollController(), introScroll = ScrollController(), xScroll = ScrollController();
   List<dynamic> allApps = [];
-  final introLines = <String>[], sideLines = <String>[], cmdHistory = <String>[];
+  final introLines = <String>[], sideLines = <String>[], cmdHistory = <String>[], xLines = <String>[];
   final aiHistory = <Map<String,String>>[];
   final players = List.generate(12, (_) => AudioPlayer());
+  final glassPlayer = AudioPlayer();
   final tts = FlutterTts();
   Directory? vaultDir; List<String> vaultFolders = []; String? openFolder; List<File> vaultFiles = [];
   static const autoPool = ['auto eth1','iface eth1 inet dhcp','interface {','  eth0: {','    ipv4: 192.168.1.42/24',
@@ -343,6 +347,13 @@ class _GhostPageState extends State<GhostPage> {
     final p = players[playerIndex++ % players.length];
     p.stop().then((_) => p.play(AssetSource('key.mp3'), mode: PlayerMode.lowLatency))
       .catchError((_) {}); }
+  Future<void> shatterSound() async {
+    glassPlayer.stop().then((_) => glassPlayer.play(AssetSource('glass.mp3')))
+      .catchError((_) {});
+    for (var i = 0; i < 8; i++) {
+      HapticFeedback.heavyImpact();
+      await Future.delayed(const Duration(milliseconds: 110)); }
+  }
   Future<void> loadVault() async {
     try { final base = await getApplicationDocumentsDirectory();
       vaultDir = Directory('${base.path}/hsisa_vault');
@@ -387,24 +398,53 @@ class _GhostPageState extends State<GhostPage> {
     clockTimer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
       if (mounted) setState(() => now = DateTime.now()); });
     sideTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (!mounted || locked || showIntro || reveal < 4) return;
+      if (!mounted || locked || showIntro || reveal < 4 || xMode) return;
       setState(() { for (var i = 0; i < 3; i++) sideLines.add(autoPool[autoIndex++ % autoPool.length]);
         if (sideLines.length > 90) sideLines.removeRange(0, sideLines.length - 90); });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (sideScroll.hasClients) sideScroll.jumpTo(sideScroll.position.maxScrollExtent); }); });
     tickTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (mounted && !locked) setState(() => tick++); });
+      if (mounted && !locked && !xMode) setState(() => tick++); });
   }
   @override void dispose() { clockTimer?.cancel(); sideTimer?.cancel(); tickTimer?.cancel();
-    scroll.dispose(); sideScroll.dispose(); introScroll.dispose(); tts.stop();
-    for (final p in players) p.dispose(); super.dispose(); }
+    xTimer?.cancel(); thinkTimer?.cancel();
+    scroll.dispose(); sideScroll.dispose(); introScroll.dispose(); xScroll.dispose(); tts.stop();
+    for (final p in players) p.dispose(); glassPlayer.dispose(); super.dispose(); }
+  void toggleX() {
+    if (xMode) { xTimer?.cancel(); xTimer = null;
+      setState(() => xMode = false); add('X MODE :: OFF'); return; }
+    setState(() { xMode = true; xLines.clear(); });
+    final rnd = Random();
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#%&*+=<>/\\|';
+    xTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (!mounted || !xMode) return;
+      setState(() {
+        for (var i = 0; i < 15; i++) {
+          xCounter++;
+          final body = List.generate(40, (_) => chars[rnd.nextInt(chars.length)]).join();
+          xLines.add('${xCounter.toRadixString(16).padLeft(6, '0')} $body'); }
+        if (xLines.length > 140) xLines.removeRange(0, xLines.length - 140); });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (xScroll.hasClients) xScroll.jumpTo(xScroll.position.maxScrollExtent); }); });
+  }
+  void startThinking(String label) {
+    add(label);
+    final idx = lines.length - 1;
+    var dots = 0;
+    thinkTimer?.cancel();
+    thinkTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
+      if (!mounted || idx >= lines.length) return;
+      dots = dots % 3 + 1;
+      setState(() => lines[idx] = '$label${'.' * dots}'); });
+  }
+  void stopThinking() { thinkTimer?.cancel(); thinkTimer = null; }
   void add(String t) => addMany([t]);
   void addMany(List<String> ls) {
     setState(() { lines.addAll(ls); if (lines.length > 900) lines.removeRange(0, lines.length - 900); });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent); }); }
   void updateLive() {
-    if (locked || filesMode) return;
+    if (locked || filesMode || xMode) return;
     final line = 'ghost@hsisa:~\$ $input▌';
     setState(() { if (liveLine && lines.isNotEmpty) lines[lines.length - 1] = line;
       else { lines.add(line); liveLine = true; } });
@@ -455,7 +495,8 @@ class _GhostPageState extends State<GhostPage> {
       '    gid: 1337','    home: /home/ghost','    shell: /bin/bash','  }','}','','Type /ch for commands','']);
   }
   Future<void> playIntro() async {
-    setState(() { showIntro = true; introPhase = 0; introLines.clear(); reveal = 0; });
+    setState(() { showIntro = true; introPhase = 0; introLines.clear(); reveal = 0;
+      welcomeGrey = ''; welcomeGreen = ''; });
     final rnd = Random();
     String hex(int n) => List.generate(n, (_) => rnd.nextInt(16).toRadixString(16)).join();
     String ip() => '192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)}';
@@ -486,10 +527,22 @@ class _GhostPageState extends State<GhostPage> {
       keySound();
       final wait = (i + 5) * 20 - watch.elapsedMilliseconds;
       if (wait > 0) await Future.delayed(Duration(milliseconds: wait)); }
-    if (!mounted) return; setState(() => introPhase = 1); keySound();
-    await Future.delayed(const Duration(milliseconds: 1300));
-    if (!mounted) return; setState(() => introPhase = 2);
-    await Future.delayed(const Duration(milliseconds: 1600));
+    if (!mounted) return;
+    setState(() => introPhase = 2);
+    const greyText = 'GHOST-UI online hsisa';
+    for (var i = 1; i <= greyText.length; i++) { if (!mounted) return;
+      setState(() => welcomeGrey = greyText.substring(0, i)); keySound();
+      await Future.delayed(const Duration(milliseconds: 90)); }
+    await Future.delayed(const Duration(milliseconds: 350));
+    const greenText = 'system online';
+    for (var i = 1; i <= greenText.length; i++) { if (!mounted) return;
+      setState(() => welcomeGreen = greenText.substring(0, i)); keySound();
+      await Future.delayed(const Duration(milliseconds: 90)); }
+    await Future.delayed(const Duration(milliseconds: 700));
+    if (!mounted) return;
+    setState(() => introPhase = 3);
+    shatterSound();
+    await Future.delayed(const Duration(milliseconds: 950));
     if (mounted) setState(() => showIntro = false);
     await startReveal();
   }
@@ -590,6 +643,7 @@ class _GhostPageState extends State<GhostPage> {
     var text = raw.trim(); var lower = text.toLowerCase();
     if (lower.startsWith('/')) { text = text.substring(1); lower = lower.substring(1); }
     if (text.isEmpty) return;
+    if (lower == 'x') { toggleX(); return; }
     if (pendingApps.isNotEmpty) {
       final n = int.tryParse(text);
       if (n != null && n >= 1 && n <= pendingApps.length) {
@@ -623,6 +677,7 @@ class _GhostPageState extends State<GhostPage> {
       '/b = battery, /a = all apps','/n ... = note, /kt = notes',
       '/sw ... = make code, /sl = fix copied code, /c = copy',
       '/hd ... = chat AI, /ms = clear, /kh = exit, /ch = help',
+      '/x = full screen code, again to stop',
       '/ln azra9 = theme blue, akhdar, ahmar, banafsaji','/kf kbir = big font, sghir = small']); return; }
     if (lower.startsWith('loun ')) {
       final name = lower.substring(5).trim();
@@ -669,18 +724,20 @@ class _GhostPageState extends State<GhostPage> {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       final code = data?.text?.trim() ?? '';
       if (code.isEmpty) { add('ERROR: copy the code first, then /sl'); return; }
-      setState(() => busy = true); add('FIXING CODE :: ${code.split('\n').length} lines');
+      setState(() => busy = true); startThinking('FIXING CODE :: ${code.split('\n').length} lines');
       final out = await aiText(code, tokens: 3000,
         system: 'You are a code fixer inside a terminal. The user pasted code that has errors. Reply with ONLY the complete fixed code, ready to copy-paste, no explanation. Keep the same language and structure, fix only what is broken.');
+      stopThinking();
       if (out == null) add('ERROR: server busy, try again.');
       else { lastGenerated = out; add('----- FIXED CODE -----'); await typeOut(out.split('\n'));
         add('----- END -----'); add('Type /c to copy the fixed code'); }
       if (mounted) setState(() => busy = false); return; }
     if (lower.startsWith('hder ') || lower.startsWith('chat ')) {
       final prompt = text.substring(text.indexOf(' ') + 1).trim();
-      setState(() => busy = true); add('HSISA AI :: thinking...');
+      setState(() => busy = true); startThinking('HSISA AI :: thinking');
       final out = await aiText(prompt, hist: aiHistory,
         system: 'أنت Hsisa، مساعد ذكي ودود داخل terminal. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن مختصراً، جوج سطور على الأكثر إلا طلب تفصيل.');
+      stopThinking();
       if (out == null) add('ERROR: server busy, try again.');
       else { aiHistory.add({'role': 'user', 'text': prompt}); aiHistory.add({'role': 'model', 'text': out});
         if (aiHistory.length > 20) aiHistory.removeRange(0, aiHistory.length - 20);
@@ -688,9 +745,10 @@ class _GhostPageState extends State<GhostPage> {
       if (mounted) setState(() => busy = false); return; }
     if (lower.startsWith('comment ') || lower.startsWith('code ')) {
       final prompt = text.substring(text.indexOf(' ') + 1).trim();
-      setState(() => busy = true); add('GENERATING CODE :: $prompt');
+      setState(() => busy = true); startThinking('GENERATING CODE :: $prompt');
       final out = await aiText(prompt, tokens: 3000,
         system: 'You are a code generator inside a terminal. The user describes code they want, possibly in Moroccan Darija. Reply with ONLY the code, complete and ready to copy-paste, no explanation. If language is not specified, use Dart/Flutter.');
+      stopThinking();
       if (out == null) add('ERROR: server busy, try again.');
       else { lastGenerated = out; add('----- GENERATED CODE -----'); await typeOut(out.split('\n'));
         add('----- END -----'); add('Type /c to copy this code'); }
@@ -738,7 +796,7 @@ class _GhostPageState extends State<GhostPage> {
       child: Text(label, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14)))));
   Widget systemResult() {
     final q = input.trim().toLowerCase();
-    const cmds = ['/k','/f ','/s ','/md','/h','/d','/sk','/b','/a','/n ','/kt','/sw ','/sl','/c','/hd ','/ms','/kh','/ch','/ln ','/kf '];
+    const cmds = ['/k','/f ','/s ','/md','/h','/d','/sk','/b','/a','/n ','/kt','/sw ','/sl','/c','/hd ','/ms','/kh','/ch','/x','/ln ','/kf '];
     final cmdSugg = q.startsWith('/') ? cmds.where((c) => c.startsWith(q)).toList() : <String>[];
     final sugg = (locked || q.isEmpty || q.startsWith('/')) ? <dynamic>[]
         : allApps.where((a) => a.name.toLowerCase().contains(q)).take(8).toList();
@@ -780,6 +838,12 @@ class _GhostPageState extends State<GhostPage> {
   Widget matrixBox() => RepaintBoundary(child: Container(height: 165,
     decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.6))),
     child: ClipRect(child: CustomPaint(size: Size.infinite, painter: MatrixPainter(tick)))));
+  Widget xScreen() => Expanded(child: Container(color: Colors.black,
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    child: ListView.builder(controller: xScroll, itemCount: xLines.length,
+      itemBuilder: (_, i) => Text(xLines[i], maxLines: 1, softWrap: false,
+        style: TextStyle(color: i % 7 == 0 ? Colors.white : purple,
+          fontFamily: 'monospace', fontSize: 11, height: 1.25)))));
   Widget filesScreen() {
     final shownFolders = vaultFolders.where((n) => n.toLowerCase().contains(vaultQuery)).toList();
     final shownFiles = vaultFiles.where((f) => f.path.split('/').last.toLowerCase().contains(vaultQuery)).toList();
@@ -925,23 +989,25 @@ class _GhostPageState extends State<GhostPage> {
           decoration: BoxDecoration(border: Border.all(color: dim)), alignment: Alignment.center,
           child: Text(input.isEmpty ? '_ _ _ _ _ _ _' : '●' * input.length,
             style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 24, letterSpacing: 4)))]))));
+  Widget welcomeText() => Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+    Text('$welcomeGrey${welcomeGreen.isEmpty ? '▌' : ''}',
+      style: const TextStyle(color: Color(0xFF9CA3AF), fontFamily: 'monospace', fontSize: 21)),
+    const SizedBox(height: 14),
+    Text(welcomeGreen.isEmpty ? ' ' : '$welcomeGreen▌',
+      style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 19))]);
   Widget introScreen() {
     if (introPhase == 0) return Container(color: Colors.black, padding: const EdgeInsets.fromLTRB(6, 40, 6, 6),
       child: ListView.builder(controller: introScroll, itemCount: introLines.length,
         itemBuilder: (_, i) => Text(introLines[i], maxLines: 1, softWrap: false,
           style: const TextStyle(color: Colors.red, fontFamily: 'monospace', fontSize: 13, height: 1.25))));
-    if (introPhase == 1) return Container(color: Colors.black, alignment: Alignment.center,
-      child: Container(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
-        decoration: BoxDecoration(border: Border.all(color: Colors.white, width: 1.6),
-          boxShadow: [BoxShadow(color: purple.withOpacity(0.6), blurRadius: 24)]),
-        child: const Text('GHOST-UI', style: TextStyle(color: Colors.white, fontFamily: 'monospace',
-          fontSize: 30, fontWeight: FontWeight.bold, letterSpacing: 2))));
-    return Container(color: Colors.black, alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 24),
-      child: TweenAnimationBuilder<double>(tween: Tween(begin: 60, end: 280),
-        duration: const Duration(milliseconds: 900), curve: Curves.easeOut,
-        builder: (_, h, child) => Container(width: double.infinity, height: h,
-          decoration: BoxDecoration(border: Border.all(color: Colors.white70)), alignment: Alignment.center, child: child),
-        child: const Text('Welcome back, hsisa', style: TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 16))));
+    if (introPhase == 2) return Container(color: Colors.black, alignment: Alignment.center,
+      child: welcomeText());
+    return TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 950), curve: Curves.easeIn,
+      builder: (_, t, child) => Container(color: Colors.black, child: Stack(children: [
+        Positioned.fill(child: Transform.translate(offset: Offset(0, t * 260),
+          child: Opacity(opacity: 1 - t, child: Center(child: welcomeText())))),
+        Positioned.fill(child: CustomPaint(painter: ShatterPainter(t)))])));
   }
   @override Widget build(BuildContext context) {
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
@@ -951,8 +1017,9 @@ class _GhostPageState extends State<GhostPage> {
       child: Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
       Column(children: [
         if (locked) lockScreen(),
-        if (!locked && filesMode) filesScreen(),
-        if (!locked && !filesMode) ...[
+        if (!locked && xMode) xScreen(),
+        if (!locked && !xMode && filesMode) filesScreen(),
+        if (!locked && !xMode && !filesMode) ...[
           if (reveal >= 5) Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               RepaintBoundary(child: SizedBox(width: 165, height: 165, child: Stack(alignment: Alignment.center, children: [
@@ -986,26 +1053,21 @@ class _GhostPageState extends State<GhostPage> {
                     itemBuilder: (_, i) => Text(sideLines[i], maxLines: 1, softWrap: false,
                       style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 7.5, height: 1.3)))),
                 const SizedBox(height: 8),
-                Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 6),
+                Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
                   child: Column(children: [
                     const Text('WORLD VIEW', style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 9, letterSpacing: 1)),
                     const SizedBox(height: 4),
-                    RepaintBoundary(child: CustomPaint(size: const Size(105, 105), painter: GlobePainter(tick, purple))),
-                    const SizedBox(height: 6),
-                    if (vaultFolders.isEmpty)
-                      Text('no files', style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9))
-                    else Wrap(spacing: 2, runSpacing: 6, alignment: WrapAlignment.center,
-                      children: [for (final name in vaultFolders.take(6)) folder(name)])])),
+                    RepaintBoundary(child: CustomPaint(size: const Size(105, 105), painter: GlobePainter(tick, purple)))])),
                 const Expanded(child: SizedBox())]) : const SizedBox())]))),
           if (reveal >= 4) systemResult() else const SizedBox(height: 64)],
         if (locked || reveal >= 2) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: Row(children: [
           Expanded(child: Text(
-            input.isEmpty ? (locked ? 'Enter code' : namingFolder ? 'folder name' : writingNote ? 'note' : searching ? 'search' : '/ch ...')
+            input.isEmpty ? (locked ? 'Enter code' : xMode ? '/x to stop' : namingFolder ? 'folder name' : writingNote ? 'note' : searching ? 'search' : '/ch ...')
               : (locked ? '●' * input.length : input),
             style: TextStyle(color: input.isEmpty ? dim : purple, fontFamily: 'monospace', fontSize: 19,
               decoration: TextDecoration.underline, decorationColor: purple))),
-          if (!locked && !filesMode) ...[
+          if (!locked && !filesMode && !xMode) ...[
             InkWell(onTap: () => historyMove(1),
               child: Text('↑', style: TextStyle(color: purple, fontSize: 24))),
             const SizedBox(width: 10),
@@ -1028,24 +1090,55 @@ class _GhostPageState extends State<GhostPage> {
       if (showIntro) Positioned.fill(child: introScreen())]))));
   }
 }
+class ShatterPainter extends CustomPainter {
+  final double t; ShatterPainter(this.t);
+  @override void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final rnd = Random(7);
+    final crack = Paint()..color = Colors.white.withOpacity(0.85 * (1 - t * 0.6))
+      ..strokeWidth = 1.4;
+    for (var i = 0; i < 26; i++) {
+      final angle = i * 2 * pi / 26 + rnd.nextDouble() * 0.2;
+      var p = center;
+      for (var s = 0; s < 5; s++) {
+        final len = (60 + rnd.nextDouble() * 90) * min(1.0, t * 2.2);
+        final next = p + Offset(cos(angle + (rnd.nextDouble() - 0.5) * 0.5) * len,
+          sin(angle + (rnd.nextDouble() - 0.5) * 0.5) * len);
+        canvas.drawLine(p, next, crack);
+        p = next; } }
+    for (final r in const [50.0, 110.0, 190.0, 290.0]) {
+      canvas.drawCircle(center, r * min(1.0, t * 2),
+        Paint()..color = Colors.white.withOpacity(0.35 * (1 - t))
+          ..style = PaintingStyle.stroke..strokeWidth = 1); }
+    final shard = Paint()..color = const Color(0xFF9CA3AF).withOpacity(0.7 * (1 - t));
+    for (var i = 0; i < 40; i++) {
+      final x = rnd.nextDouble() * size.width;
+      final y = rnd.nextDouble() * size.height + t * t * 420;
+      final s = 4 + rnd.nextDouble() * 14;
+      final path = Path()..moveTo(x, y)..lineTo(x + s, y + s * 0.4)..lineTo(x + s * 0.3, y + s)..close();
+      canvas.drawPath(path, shard); }
+  }
+  @override bool shouldRepaint(ShatterPainter old) => old.t != t;
+}
 class MatrixPainter extends CustomPainter {
   final int tick; MatrixPainter(this.tick);
   @override void paint(Canvas canvas, Size size) {
-    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#%&*+=<>';
-    const cols = 20, rows = 26;
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#%&*+=<>';
+    const cols = 42, rows = 34;
     final cw = size.width / cols, ch = size.height / rows;
     for (var col = 0; col < cols; col++) {
-      final head = ((tick + col * 7) % (rows + 14)) - 7;
+      final head = ((tick + col * 11) % (rows + 18)) - 9;
       for (var row = 0; row < rows; row++) {
         final dist = head - row;
-        final opacity = dist < 0 || dist > 9 ? 0.07 : 1.0 - dist / 10;
-        final c = chars[(col * 31 + row * 17 + (dist == 0 ? tick : 0)) % chars.length];
+        final base = ((col * 37 + row * 53) % 10) / 40;
+        final opacity = dist < 0 || dist > 12 ? 0.12 + base : min(1.0, 1.0 - dist / 13 + base);
+        final c = chars[(col * 31 + row * 17 + (dist >= 0 && dist < 3 ? tick : 0)) % chars.length];
         final tp = TextPainter(
           text: TextSpan(text: c, style: TextStyle(
-            color: const Color(0xFF38BDF8).withOpacity(opacity),
-            fontFamily: 'monospace', fontSize: 9)),
+            color: (dist == 0 ? Colors.white : const Color(0xFF38BDF8)).withOpacity(opacity),
+            fontFamily: 'monospace', fontSize: 6.5)),
           textDirection: TextDirection.ltr)..layout();
-        tp.paint(canvas, Offset(col * cw + 1, row * ch)); } }
+        tp.paint(canvas, Offset(col * cw, row * ch)); } }
   }
   @override bool shouldRepaint(MatrixPainter old) => old.tick != tick;
 }
