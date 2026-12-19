@@ -305,9 +305,8 @@ class _GhostPageState extends State<GhostPage> {
   final scroll = ScrollController(), sideScroll = ScrollController(), introScroll = ScrollController();
   List<dynamic> allApps = [];
   final introLines = <String>[], sideLines = <String>[], aiHistory = <Map<String,String>>[];
-  final players = List.generate(4, (_) => AudioPlayer());
+  final player = AudioPlayer();
   final tts = FlutterTts();
-  int playerIndex = 0; Uint8List? clickBytes;
 
   static const autoPool = [
     'auto eth1','iface eth1 inet dhcp','interface {','  eth0: {','    ipv4: 192.168.1.42/24',
@@ -321,28 +320,9 @@ class _GhostPageState extends State<GhostPage> {
   bool checkPassword(String t) =>
     sha256.convert(utf8.encode(t)).toString() == sha256.convert(utf8.encode('_hsisa_')).toString();
 
-  Uint8List makeClick() {
-    const rate = 44100, samples = rate * 45 ~/ 1000;
-    final data = ByteData(44 + samples * 2);
-    void ws(int o, String s) { for (var i = 0; i < s.length; i++) data.setUint8(o + i, s.codeUnitAt(i)); }
-    ws(0, 'RIFF'); data.setUint32(4, 36 + samples * 2, Endian.little); ws(8, 'WAVEfmt ');
-    data.setUint32(16, 16, Endian.little); data.setUint16(20, 1, Endian.little);
-    data.setUint16(22, 1, Endian.little); data.setUint32(24, rate, Endian.little);
-    data.setUint32(28, rate * 2, Endian.little); data.setUint16(32, 2, Endian.little);
-    data.setUint16(34, 16, Endian.little); ws(36, 'data'); data.setUint32(40, samples * 2, Endian.little);
-    final rnd = Random(11); double noise = 0;
-    for (var i = 0; i < samples; i++) {
-      final t = i / rate;
-      noise = noise * 0.35 + (rnd.nextDouble() * 2 - 1) * 0.65;
-      final wave = sin(2 * pi * 1400 * t) * 0.45 + sin(2 * pi * 2800 * t) * 0.2 + noise * 0.9;
-      data.setInt16(44 + i * 2, (wave * exp(-t * 90) * 30000).clamp(-32767, 32767).toInt(), Endian.little);
-    }
-    return data.buffer.asUint8List();
-  }
   void keySound() {
-    HapticFeedback.lightImpact(); clickBytes ??= makeClick();
-    final p = players[playerIndex]; playerIndex = (playerIndex + 1) % players.length;
-    p.stop().then((_) => p.play(BytesSource(clickBytes!)));
+    HapticFeedback.lightImpact();
+    player.seek(Duration.zero).then((_) => player.resume());
   }
 
   Future<void> speakIntro() async {
@@ -359,6 +339,8 @@ class _GhostPageState extends State<GhostPage> {
 
   @override void initState() {
     super.initState();
+    player.setPlayerMode(PlayerMode.lowLatency);
+    player.setSource(AssetSource('key.mp3'));
     if (sessionUnlocked) {
       InstalledApps.getInstalledApps().then((a) { if (mounted) setState(() => allApps = a); }).catchError((_) {});
     }
@@ -376,8 +358,7 @@ class _GhostPageState extends State<GhostPage> {
   @override void dispose() {
     clockTimer?.cancel(); sideTimer?.cancel(); matrixTimer?.cancel();
     scroll.dispose(); sideScroll.dispose(); introScroll.dispose();
-    tts.stop();
-    for (final p in players) p.dispose();
+    tts.stop(); player.dispose();
     super.dispose();
   }
 
@@ -426,22 +407,37 @@ class _GhostPageState extends State<GhostPage> {
   Future<void> playIntro() async {
     setState(() { showIntro = true; introPhase = 0; introLines.clear(); reveal = 0; });
     final rnd = Random();
-    const templates = [
-      'loading module','decrypting block','handshake OK','resolving host','injecting payload',
-      'bypassing firewall','syncing core','quantum tunnel','verifying signature','mounting secret',
-      'spoofing dns','opening port','reading memory','patching kernel','routing traffic'];
-    final boot = List.generate(100, (i) {
-      final hex = rnd.nextInt(0xFFFFFF).toRadixString(16).padLeft(6, '0');
-      return '[${(i * 0.1).toStringAsFixed(3)}] ${templates[i % templates.length]} :: 0x$hex OK';
+    String hex(int n) => List.generate(n, (_) => rnd.nextInt(16).toRadixString(16)).join();
+    String ip() => '192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)}';
+    const files = ['kernel','crypto','ghost','net','proxy','shell','root','memory','dns','ssh','core','vault'];
+    const actions = ['loading','decrypting','patching','mounting','scanning','injecting','routing','syncing','verifying','bypassing','reading','writing'];
+    final boot = List.generate(500, (i) {
+      final t = '[${(i * 0.02).toStringAsFixed(3)}]';
+      final f = files[rnd.nextInt(files.length)];
+      final a = actions[rnd.nextInt(actions.length)];
+      return switch (rnd.nextInt(12)) {
+        0 => '$t $a /system/$f/${hex(6)}.so :: 0x${hex(8)} OK',
+        1 => '$t handshake ${ip()}:${1024 + rnd.nextInt(60000)} :: token ${hex(12)}',
+        2 => '$t $a block $i/500 [${'█' * (i % 20)}] ${rnd.nextInt(100)}%',
+        3 => '$t ssh ghost@${ip()} -p ${22 + rnd.nextInt(9000)} :: key ${hex(10)}',
+        4 => '$t dnsspoof -i eth${rnd.nextInt(4)} :: ${ip()} -> ${ip()}',
+        5 => '$t $a memory 0x${hex(8)}-0x${hex(8)} :: ${rnd.nextInt(4096)} KB',
+        6 => '$t proxy 127.0.0.1:${8000 + rnd.nextInt(999)} :: tunnel ${hex(8)} OPEN',
+        7 => '$t $a /mnt/secret/$f/${hex(5)}.dat :: AES-${128 + rnd.nextInt(3) * 64}',
+        8 => '$t ping ${ip()} time=${rnd.nextInt(90)}ms ttl=${32 + rnd.nextInt(96)}',
+        9 => '$t $a core ${rnd.nextInt(8)} :: temp ${35 + rnd.nextInt(45)}C :: ${hex(6)}',
+        10 => '$t chmod ${700 + rnd.nextInt(77)} /home/ghost/$f :: uid ${1000 + rnd.nextInt(900)}',
+        _ => '$t $a $f :: ${hex(6)}:${hex(6)}:${hex(6)} :: DONE',
+      };
     });
     final watch = Stopwatch()..start();
-    for (var i = 0; i < boot.length; i++) {
+    for (var i = 0; i < boot.length; i += 5) {
       if (!mounted) return;
-      setState(() => introLines.add(boot[i]));
+      setState(() => introLines.addAll(boot.sublist(i, min(i + 5, boot.length))));
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (introScroll.hasClients) introScroll.jumpTo(introScroll.position.maxScrollExtent); });
-      if (i % 2 == 0) keySound();
-      final wait = (i + 1) * 100 - watch.elapsedMilliseconds;
+      keySound();
+      final wait = (i + 5) * 20 - watch.elapsedMilliseconds;
       if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
     }
     if (!mounted) return; setState(() => introPhase = 1); keySound();
@@ -732,10 +728,10 @@ class _GhostPageState extends State<GhostPage> {
       ]))));
 
   Widget introScreen() {
-    if (introPhase == 0) return Container(color: Colors.black, padding: const EdgeInsets.fromLTRB(18, 60, 18, 18),
+    if (introPhase == 0) return Container(color: Colors.black, padding: const EdgeInsets.fromLTRB(6, 40, 6, 6),
       child: ListView.builder(controller: introScroll, itemCount: introLines.length,
-        itemBuilder: (_, i) => Text(introLines[i],
-          style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 11, height: 1.35))));
+        itemBuilder: (_, i) => Text(introLines[i], maxLines: 1, softWrap: false,
+          style: const TextStyle(color: Colors.red, fontFamily: 'monospace', fontSize: 13, height: 1.25))));
     if (introPhase == 1) return Container(color: Colors.black, alignment: Alignment.center,
       child: Container(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
         decoration: BoxDecoration(border: Border.all(color: Colors.white, width: 1.6),
@@ -809,6 +805,13 @@ class _GhostPageState extends State<GhostPage> {
             input.isEmpty ? (locked ? 'Enter code' : '/hder ...') : (locked ? '●' * input.length : input),
             style: TextStyle(color: input.isEmpty ? dim : purple, fontFamily: 'monospace', fontSize: 19,
               decoration: TextDecoration.underline, decorationColor: purple))),
+          InkWell(onTap: () async {
+            keySound();
+            final data = await Clipboard.getData(Clipboard.kTextPlain);
+            final pasted = (data?.text ?? '').replaceAll('\n', ' ').trim();
+            if (pasted.isNotEmpty) setState(() => input += pasted);
+          }, child: const Text('📋', style: TextStyle(fontSize: 22))),
+          const SizedBox(width: 14),
           if (input.isNotEmpty) InkWell(onTap: () { keySound(); setState(() => input = ''); },
             child: const Text('✕', style: TextStyle(color: purple, fontSize: 24))),
           const SizedBox(width: 14),
