@@ -61,7 +61,7 @@ jobs:
               '''
           if 'android.intent.category.HOME' not in text:
               text = text.replace('</intent-filter>', '</intent-filter>\n            ' + home_filter, 1)
-          service = '''<service android:name=\".GhostAccessibilityService\" android:permission=\"android.permission.BIND_ACCESSIBILITY_SERVICE\" android:exported=\"true\">
+          service = '''<service android:name=\".GhostAccessibilityService\" android:permission=\"android.permission.BIND_ACCESSIBILITY_SERVICE\" android:exported=\"true\" android:label=\"hsisa\">
                       <intent-filter>
                           <action android:name=\"android.accessibilityservice.AccessibilityService\"/>
                       </intent-filter>
@@ -79,8 +79,7 @@ jobs:
           <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
               android:accessibilityEventTypes="typeWindowStateChanged"
               android:accessibilityFeedbackType="feedbackGeneric"
-              android:notificationTimeout="100"
-              android:description="@string/app_name" />
+              android:notificationTimeout="100" />
           EOF
 
       - name: Add home role channel
@@ -175,6 +174,11 @@ jobs:
                                   prefs.edit().putBoolean("pendingLock", false).apply()
                                   result.success(v)
                               }
+                              "allowOnce" -> {
+                                  val pkg = call.argument<String>("package") ?: ""
+                                  prefs.edit().putString("allowedPkg", pkg).apply()
+                                  result.success(true)
+                              }
                               "noteAdd" -> {
                                   val old = prefs.getString("notes", "") ?: ""
                                   val note = call.argument<String>("note") ?: ""
@@ -220,11 +224,17 @@ jobs:
                   if (pkg == packageName) return
                   val prefs = getSharedPreferences("ghost", Context.MODE_PRIVATE)
                   val locked = prefs.getStringSet("locked", emptySet()) ?: emptySet()
+                  val allowed = prefs.getString("allowedPkg", "") ?: ""
                   if (locked.contains(pkg)) {
+                      if (pkg == allowed) return
                       prefs.edit().putBoolean("pendingLock", true).apply()
                       val intent = Intent(this, MainActivity::class.java)
                       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                       startActivity(intent)
+                  } else {
+                      if (allowed.isNotEmpty()) {
+                          prefs.edit().putString("allowedPkg", "").apply()
+                      }
                   }
               }
 
