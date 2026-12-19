@@ -33,7 +33,7 @@ jobs:
 
       - name: Add packages
         working-directory: app
-        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto
+        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts
 
       - name: Add new app icon
         working-directory: app
