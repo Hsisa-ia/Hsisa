@@ -329,7 +329,7 @@ class _GhostPageState extends State<GhostPage> {
   List<dynamic> allApps = [];
   final introLines = <String>[], sideLines = <String>[], cmdHistory = <String>[];
   final aiHistory = <Map<String,String>>[];
-  final players = List.generate(4, (_) => AudioPlayer());
+  final players = List.generate(12, (_) => AudioPlayer());
   final tts = FlutterTts();
   Directory? vaultDir; List<String> vaultFolders = []; String? openFolder; List<File> vaultFiles = [];
   static const autoPool = ['auto eth1','iface eth1 inet dhcp','interface {','  eth0: {','    ipv4: 192.168.1.42/24',
@@ -341,7 +341,8 @@ class _GhostPageState extends State<GhostPage> {
   bool checkPassword(String t) => sha256.convert(utf8.encode(t)).toString() == sha256.convert(utf8.encode('_hsisa_')).toString();
   void keySound() { HapticFeedback.lightImpact();
     final p = players[playerIndex++ % players.length];
-    p.stop(); p.play(AssetSource('key.mp3'), mode: PlayerMode.lowLatency); }
+    p.stop().then((_) => p.play(AssetSource('key.mp3'), mode: PlayerMode.lowLatency))
+      .catchError((_) {}); }
   Future<void> loadVault() async {
     try { final base = await getApplicationDocumentsDirectory();
       vaultDir = Directory('${base.path}/hsisa_vault');
@@ -380,6 +381,7 @@ class _GhostPageState extends State<GhostPage> {
   }
   @override void initState() {
     super.initState(); loadVault();
+    for (final p in players) p.setReleaseMode(ReleaseMode.stop);
     if (sessionUnlocked) InstalledApps.getInstalledApps()
         .then((a) { if (mounted) setState(() => allApps = a); }).catchError((_) {});
     clockTimer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
@@ -390,7 +392,7 @@ class _GhostPageState extends State<GhostPage> {
         if (sideLines.length > 90) sideLines.removeRange(0, sideLines.length - 90); });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (sideScroll.hasClients) sideScroll.jumpTo(sideScroll.position.maxScrollExtent); }); });
-    tickTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
+    tickTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
       if (mounted && !locked) setState(() => tick++); });
   }
   @override void dispose() { clockTimer?.cancel(); sideTimer?.cancel(); tickTimer?.cancel();
@@ -410,9 +412,18 @@ class _GhostPageState extends State<GhostPage> {
       if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent); }); }
   void removeLive() { if (liveLine && lines.isNotEmpty) setState(() => lines.removeLast()); liveLine = false; }
   Future<void> typeOut(List<String> ls) async {
-    for (var i = 0; i < ls.length; i++) { if (!mounted) return;
-      add(ls[i]); if (i % 2 == 0) keySound();
-      await Future.delayed(const Duration(milliseconds: 35)); } }
+    for (final line in ls) { if (!mounted) return;
+      if (line.isEmpty) { add(''); continue; }
+      final words = line.split(' ');
+      add(words.first); keySound();
+      var shown = words.first;
+      for (var i = 1; i < words.length; i++) { if (!mounted) return;
+        shown += ' ${words[i]}';
+        setState(() => lines[lines.length - 1] = shown);
+        keySound();
+        await Future.delayed(const Duration(milliseconds: 45)); }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent); }); } }
   void pressKey(String key) {
     if (busy || showIntro) return;
     keySound();
@@ -545,7 +556,13 @@ class _GhostPageState extends State<GhostPage> {
     keySound(); removeLive(); setState(() { busy = true; input = ''; filesMode = false; });
     try { await fakeHack(app.name);
       try { await homeChannel.invokeMethod('allowOnce', {'package': app.packageName}); } catch (_) {}
-      await InstalledApps.startApp(app.packageName);
+      var opened = false;
+      try { opened = await homeChannel.invokeMethod<bool>('launch', {'package': app.packageName}) ?? false; }
+      catch (e) { add('ERROR launch native: $e'); }
+      if (!opened) {
+        add('native launch failed, trying fallback :: ${app.packageName}');
+        await InstalledApps.startApp(app.packageName); }
+      else add('OPENED :: ${app.name}');
     } catch (e) { add('ERROR: could not open ${app.name}: $e'); }
     finally { if (mounted) setState(() => busy = false); }
   }
@@ -760,17 +777,9 @@ class _GhostPageState extends State<GhostPage> {
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
     decoration: BoxDecoration(border: Border.all(color: purple), borderRadius: BorderRadius.circular(8)),
     child: Text(label, style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12))));
-  Widget matrixBox() {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#%&*+=<>:/|';
-    final rnd = Random(tick);
-    final text = List.generate(24, (_) =>
-      List.generate(34, (_) => chars[rnd.nextInt(chars.length)]).join()).join('\n');
-    return RepaintBoundary(child: Container(height: 165, padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.6))),
-      child: ClipRect(child: Text(text, maxLines: 24, softWrap: false,
-        style: const TextStyle(color: Color(0xFF38BDF8), fontFamily: 'monospace',
-          fontSize: 6.5, height: 1.05, letterSpacing: 1)))));
-  }
+  Widget matrixBox() => RepaintBoundary(child: Container(height: 165,
+    decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.6))),
+    child: ClipRect(child: CustomPaint(size: Size.infinite, painter: MatrixPainter(tick)))));
   Widget filesScreen() {
     final shownFolders = vaultFolders.where((n) => n.toLowerCase().contains(vaultQuery)).toList();
     final shownFiles = vaultFiles.where((f) => f.path.split('/').last.toLowerCase().contains(vaultQuery)).toList();
@@ -1019,29 +1028,70 @@ class _GhostPageState extends State<GhostPage> {
       if (showIntro) Positioned.fill(child: introScreen())]))));
   }
 }
+class MatrixPainter extends CustomPainter {
+  final int tick; MatrixPainter(this.tick);
+  @override void paint(Canvas canvas, Size size) {
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#%&*+=<>';
+    const cols = 20, rows = 26;
+    final cw = size.width / cols, ch = size.height / rows;
+    for (var col = 0; col < cols; col++) {
+      final head = ((tick + col * 7) % (rows + 14)) - 7;
+      for (var row = 0; row < rows; row++) {
+        final dist = head - row;
+        final opacity = dist < 0 || dist > 9 ? 0.07 : 1.0 - dist / 10;
+        final c = chars[(col * 31 + row * 17 + (dist == 0 ? tick : 0)) % chars.length];
+        final tp = TextPainter(
+          text: TextSpan(text: c, style: TextStyle(
+            color: const Color(0xFF38BDF8).withOpacity(opacity),
+            fontFamily: 'monospace', fontSize: 9)),
+          textDirection: TextDirection.ltr)..layout();
+        tp.paint(canvas, Offset(col * cw + 1, row * ch)); } }
+  }
+  @override bool shouldRepaint(MatrixPainter old) => old.tick != tick;
+}
 class GlobePainter extends CustomPainter {
   final int tick; final Color purple; GlobePainter(this.tick, this.purple);
-  static const land = [[15, 70, -170, -55], [5, 15, -105, -75], [-55, 10, -80, -35], [35, 70, -10, 45],
-    [-35, 35, -18, 52], [5, 75, 45, 180], [5, 35, 68, 90], [-40, -12, 112, 155], [30, 45, 130, 146]];
+  static const map = [
+    '    #####          ##   ##################    ',
+    '  #########       ####  ####################   ',
+    ' ###########     ##### ########################',
+    '  #########       ##  ######################  ',
+    '   #######            ####################    ',
+    '    #####        ##  ##################       ',
+    '     ####       #### ################         ',
+    '      ###      #####  ########  ##           ',
+    '      ##      #######  ######  ####          ',
+    '      ##     ########   ####  ######         ',
+    '      #      #########   ##  ########        ',
+    '             #########       #########       ',
+    '              #######         #######        ',
+    '              ######           #####    #    ',
+    '               ####             ###   ###    ',
+    '               ###              ##   #####   ',
+    '               ##                    ####    ',
+    '               #                      ##     '];
   @override void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2), r = size.width / 2 - 3;
     canvas.drawCircle(center, r, Paint()..color = purple.withOpacity(0.9)
       ..style = PaintingStyle.stroke..strokeWidth = 1.4);
-    final line = Paint()..color = purple.withOpacity(0.35)..style = PaintingStyle.stroke..strokeWidth = 0.8;
+    final line = Paint()..color = purple.withOpacity(0.25)..style = PaintingStyle.stroke..strokeWidth = 0.8;
     for (final f in const [-0.66, -0.33, 0.0, 0.33, 0.66]) {
       final y = center.dy + f * r, w = r * sqrt(1 - f * f);
       canvas.drawOval(Rect.fromCenter(center: Offset(center.dx, y), width: w * 2, height: w * 0.36), line); }
-    final phase = tick * 0.08;
+    final phase = tick * 0.04;
     for (var i = 0; i < 6; i++) {
       final w = (r * cos(phase + i * pi / 6)).abs();
       canvas.drawOval(Rect.fromCenter(center: center, width: max(w * 2, 0.1), height: r * 2), line); }
     final dot = Paint()..color = const Color(0xFF9CA3AF);
-    for (final box in land) {
-      for (var lat = box[0]; lat <= box[1]; lat += 4) {
-        for (var lon = box[2]; lon <= box[3]; lon += 4) {
-          final latR = lat * pi / 180, lonR = lon * pi / 180 + phase;
-          if (cos(lonR) <= 0.05) continue;
-          canvas.drawCircle(Offset(center.dx + r * cos(latR) * sin(lonR), center.dy - r * sin(latR)), 1.6, dot); } } }
+    for (var row = 0; row < map.length; row++) {
+      final lat = 75 - row * (135 / (map.length - 1));
+      for (var col = 0; col < map[row].length; col++) {
+        if (map[row][col] != '#') continue;
+        final lon = -180 + col * (360 / 47);
+        final latR = lat * pi / 180, lonR = lon * pi / 180 + phase;
+        if (cos(lonR) <= 0.05) continue;
+        canvas.drawCircle(Offset(center.dx + r * cos(latR) * sin(lonR),
+          center.dy - r * sin(latR)), size.width / 90, dot); } }
   }
   @override bool shouldRepaint(GlobePainter old) => old.tick != tick || old.purple != purple;
 }
