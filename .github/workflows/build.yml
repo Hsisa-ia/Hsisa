@@ -31,9 +31,9 @@ jobs:
       - name: Add Hsisa code
         run: cp main.dart/main.dart app/lib/main.dart
 
-      - name: Add image package
+      - name: Add packages
         working-directory: app
-        run: flutter pub add image_picker
+        run: flutter pub add image_picker installed_apps
 
       - name: Add new app icon
         working-directory: app
