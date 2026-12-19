@@ -47,9 +47,23 @@ jobs:
         working-directory: app
         run: dart run flutter_launcher_icons
 
-      - name: Add internet permission
+      - name: Add internet permission and launcher
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' app/android/app/src/main/AndroidManifest.xml
+          python3 -c "
+          path = 'app/android/app/src/main/AndroidManifest.xml'
+          text = open(path).read()
+          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <application', 1)
+          home_filter = '''<intent-filter>
+                      <action android:name=\"android.intent.action.MAIN\"/>
+                      <category android:name=\"android.intent.category.HOME\"/>
+                      <category android:name=\"android.intent.category.DEFAULT\"/>
+                  </intent-filter>
+              '''
+          if 'android.intent.category.HOME' not in text:
+              text = text.replace('</intent-filter>', '</intent-filter>\n            ' + home_filter, 1)
+          open(path, 'w').write(text)
+          print(open(path).read())
+          "
 
       - name: Disable Android lint check
         run: |
