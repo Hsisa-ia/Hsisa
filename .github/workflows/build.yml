@@ -65,7 +65,7 @@ jobs:
           python3 -c "
           path = 'app/android/app/src/main/AndroidManifest.xml'
           text = open(path).read()
-          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n    <application', 1)
+          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n    <uses-permission android:name=\"android.permission.QUERY_ALL_PACKAGES\"/>\n    <application', 1)
           home_filter = '''<intent-filter>
                       <action android:name=\"android.intent.action.MAIN\"/>
                       <category android:name=\"android.intent.category.HOME\"/>
@@ -121,6 +121,21 @@ jobs:
                   MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hsisa/home")
                       .setMethodCallHandler { call, result ->
                           when (call.method) {
+                              "launch" -> {
+                                  val pkg = call.argument<String>("package") ?: ""
+                                  try {
+                                      val intent = packageManager.getLaunchIntentForPackage(pkg)
+                                      if (intent == null) {
+                                          result.success(false)
+                                      } else {
+                                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                          startActivity(intent)
+                                          result.success(true)
+                                      }
+                                  } catch (e: Exception) {
+                                      result.success(false)
+                                  }
+                              }
                               "requestHome" -> {
                                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                       val rm = getSystemService(RoleManager::class.java)
