@@ -121,8 +121,78 @@ class _ChatPageState extends State<ChatPage> {
   final controller = TextEditingController(), scrollController = ScrollController(), picker = ImagePicker();
   HsisaMode mode = HsisaMode.chat; XFile? selectedImage; bool isLoading = false;
   String? lastText; HsisaMode lastMode = HsisaMode.chat; Uint8List? lastImageBytes; String lastMime = 'image/jpeg';
-  final messages = <ChatMessage>[const ChatMessage('سلام! أنا Hsisa. نقدر نهضرو، نصاوبو تصاور خيالية، ونبدلو تصاورك.', false)];
+  List<Map<String, dynamic>> convos = []; String currentId = '';
+  List<ChatMessage> messages = [const ChatMessage('سلام! أنا Hsisa. نقدر نهضرو، نصاوبو تصاور خيالية، ونبدلو تصاورك.', false)];
   String get hint => mode == HsisaMode.chat ? 'كتب سؤالك هنا...' : mode == HsisaMode.image ? 'وصف التصويرة اللي بغيتي نصاوب ليك...' : 'شنو بغيتي نبدل في هاد التصويرة؟';
+  @override void initState() { super.initState(); loadConvos(); }
+  @override void dispose() { controller.dispose(); scrollController.dispose(); super.dispose(); }
+  Future<File> convosFile() async { final d = await getApplicationDocumentsDirectory();
+    return File('${d.path}/hsisa_convos.json'); }
+  Map<String, dynamic> msgToJson(ChatMessage m) => {'t': m.text, 'u': m.isUser,
+    if (m.imageBytes != null) 'i': base64Encode(m.imageBytes!)};
+  ChatMessage msgFromJson(Map<String, dynamic> j) => ChatMessage(j['t']?.toString() ?? '',
+    j['u'] == true, j['i'] == null ? null : base64Decode(j['i'].toString()));
+  Future<void> loadConvos() async {
+    try { final f = await convosFile();
+      if (await f.exists()) {
+        final list = jsonDecode(await f.readAsString()) as List;
+        convos = list.map((e) => Map<String, dynamic>.from(e as Map)).toList(); }
+    } catch (_) { convos = []; }
+    if (convos.isEmpty) { currentId = '${DateTime.now().millisecondsSinceEpoch}';
+      convos = [{'id': currentId, 'title': 'محادثة جديدة', 'msgs': messages.map(msgToJson).toList()}]; }
+    else { currentId = convos.first['id'].toString();
+      messages = (convos.first['msgs'] as List).map((e) => msgFromJson(Map<String, dynamic>.from(e as Map))).toList(); }
+    if (mounted) setState(() {}); scrollBottom();
+  }
+  Future<void> saveConvos() async {
+    final i = convos.indexWhere((c) => c['id'] == currentId);
+    if (i < 0) return;
+    convos[i]['msgs'] = messages.map(msgToJson).toList();
+    final firstUser = messages.where((m) => m.isUser).toList();
+    if (firstUser.isNotEmpty && convos[i]['title'] == 'محادثة جديدة') {
+      final t = firstUser.first.text;
+      convos[i]['title'] = t.length > 30 ? t.substring(0, 30) : t; }
+    try { await (await convosFile()).writeAsString(jsonEncode(convos)); } catch (_) {}
+  }
+  void newConvo() { saveConvos();
+    setState(() { currentId = '${DateTime.now().millisecondsSinceEpoch}';
+      messages = [const ChatMessage('سلام! أنا Hsisa. نقدر نهضرو، نصاوبو تصاور خيالية، ونبدلو تصاورك.', false)];
+      convos.insert(0, {'id': currentId, 'title': 'محادثة جديدة', 'msgs': messages.map(msgToJson).toList()}); });
+    saveConvos(); }
+  void openConvo(Map<String, dynamic> c) { saveConvos();
+    setState(() { currentId = c['id'].toString();
+      messages = (c['msgs'] as List).map((e) => msgFromJson(Map<String, dynamic>.from(e as Map))).toList(); });
+    scrollBottom(); }
+  Future<void> showConvos() async {
+    await showDialog(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF141422),
+      title: const Text('المحادثات', style: TextStyle(color: Colors.white)),
+      content: SizedBox(width: double.maxFinite, child: ListView(shrinkWrap: true, children: [
+        for (final c in convos) ListTile(
+          title: Text(c['title']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: c['id'] == currentId ? const Color(0xFFA855F7) : Colors.white)),
+          onTap: () { Navigator.pop(ctx); openConvo(c); },
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(icon: const Icon(Icons.edit, color: Colors.white70, size: 20), onPressed: () async {
+              final ctrl = TextEditingController(text: c['title']?.toString() ?? '');
+              final name = await showDialog<String>(context: ctx, builder: (ctx2) => AlertDialog(
+                backgroundColor: const Color(0xFF1E1E2E),
+                title: const Text('سمية جديدة', style: TextStyle(color: Colors.white)),
+                content: TextField(controller: ctrl, autofocus: true, style: const TextStyle(color: Colors.white)),
+                actions: [TextButton(onPressed: () => Navigator.pop(ctx2, ctrl.text.trim()),
+                  child: const Text('حفظ'))]));
+              ctrl.dispose();
+              if (name != null && name.isNotEmpty) { c['title'] = name; await saveConvos();
+                if (ctx.mounted) Navigator.pop(ctx); showConvos(); } }),
+            IconButton(icon: const Icon(Icons.delete, color: Colors.red, size: 20), onPressed: () async {
+              convos.remove(c);
+              if (convos.isEmpty) { Navigator.pop(ctx); newConvo(); return; }
+              if (c['id'] == currentId) openConvo(convos.first); else await saveConvos();
+              if (ctx.mounted) Navigator.pop(ctx); showConvos(); })]))])),
+      actions: [TextButton(onPressed: () { Navigator.pop(ctx); newConvo(); },
+          child: const Text('+ محادثة جديدة')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('سد'))]));
+  }
   void scrollBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (scrollController.hasClients) scrollController.animateTo(scrollController.position.maxScrollExtent,
       duration: const Duration(milliseconds: 300), curve: Curves.easeOut); });
@@ -144,7 +214,7 @@ class _ChatPageState extends State<ChatPage> {
         mime = p.endsWith('.png') ? 'image/png' : p.endsWith('.webp') ? 'image/webp' : 'image/jpeg'; }
       lastText = text; lastMode = sendMode; lastImageBytes = imgBytes; lastMime = mime;
       setState(() { messages.add(ChatMessage(text, true, imgBytes)); selectedImage = null; }); }
-    setState(() => isLoading = true); scrollBottom();
+    setState(() => isLoading = true); scrollBottom(); saveConvos();
     try {
       if (sendMode == HsisaMode.chat) {
         final hist = messages.where((m) => m.text.isNotEmpty).map((m) => {'role': m.isUser ? 'user' : 'model', 'text': m.text}).toList();
@@ -152,9 +222,13 @@ class _ChatPageState extends State<ChatPage> {
           system: 'أنت Hsisa، مساعد ذكي ودود. جاوب بالدارجة المغربية إلا هضر معاك المستخدم بالدارجة، وإلا هضر بلغة أخرى جاوب بنفس لغته. كن مختصراً، جوج سطور على الأكثر إلا طلب تفصيل.');
         if (mounted) setState(() => messages.add(ChatMessage(out ?? 'السيرفر عامر دابا، عاود من بعد شوية.', false)));
       } else { final bytes = await aiImage(text, imgBytes, mime);
-        if (mounted) setState(() => messages.add(ChatMessage(bytes == null ? 'السيرفر عامر دابا، عاود من بعد شوية.' : 'ها هي التصويرة اللي صاوبت ليك.', false, bytes))); }
+        if (bytes != null) { try { final d = await getApplicationDocumentsDirectory();
+          final dir = Directory('${d.path}/hsisa_vault/tsawer');
+          await dir.create(recursive: true);
+          await File('${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg').writeAsBytes(bytes); } catch (_) {} }
+        if (mounted) setState(() => messages.add(ChatMessage(bytes == null ? 'السيرفر عامر دابا، عاود من بعد شوية.' : 'ها هي التصويرة اللي صاوبت ليك، تحفظات في /k في ملف tsawer.', false, bytes))); }
     } catch (_) { if (mounted) setState(() => messages.add(const ChatMessage('وقع شي خطأ، عاود جرب.', false))); }
-    finally { if (mounted) setState(() => isLoading = false); scrollBottom(); }
+    finally { if (mounted) setState(() => isLoading = false); scrollBottom(); saveConvos(); }
   }
   Widget modeBtn(String label, HsisaMode v, IconData icon) => Expanded(child: InkWell(
     onTap: () => setState(() => mode = v), borderRadius: BorderRadius.circular(16),
@@ -167,7 +241,10 @@ class _ChatPageState extends State<ChatPage> {
       child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 15, color: Colors.white70),
         const SizedBox(width: 4), Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70))])));
   @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(backgroundColor: const Color(0xFF141422), title: const Row(children: [
+    appBar: AppBar(backgroundColor: const Color(0xFF141422),
+      actions: [IconButton(onPressed: newConvo, icon: const Icon(Icons.add_comment_outlined)),
+        IconButton(onPressed: showConvos, icon: const Icon(Icons.forum_outlined))],
+      title: const Row(children: [
       CircleAvatar(backgroundColor: Color(0xFF8B5CF6), child: Icon(Icons.auto_awesome, color: Colors.white)),
       SizedBox(width: 12), Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Hsisa', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -237,16 +314,21 @@ class _GhostVideoState extends State<GhostVideo> {
 class GhostPage extends StatefulWidget { const GhostPage({super.key});
   @override State<GhostPage> createState() => _GhostPageState(); }
 class _GhostPageState extends State<GhostPage> {
-  static const purple = Color(0xFFA855F7), dim = Color(0xFF7C3AED), green = Color(0xFF22C55E);
+  static Color purple = const Color(0xFFA855F7), dim = const Color(0xFF7C3AED);
+  static const green = Color(0xFF22C55E);
   bool locked = !sessionUnlocked, exitMode = false, busy = false, showIntro = false,
-      liveLine = false, filesMode = false, namingFolder = false, writingNote = false;
-  int introPhase = 0, autoIndex = 0, tick = 0, reveal = sessionUnlocked ? 5 : 0, playerIndex = 0;
-  String input = '', lockMsg = 'ENTER PASSWORD', lastGenerated = '';
+      liveLine = false, filesMode = false, namingFolder = false, writingNote = false, searching = false, shift = false;
+  int introPhase = 0, autoIndex = 0, tick = 0, reveal = sessionUnlocked ? 5 : 0, playerIndex = 0, histIndex = -1, kbMode = 0;
+  double consoleFont = 12.5;
+  String input = '', lockMsg = 'ENTER PASSWORD', lastGenerated = '', vaultQuery = '', pendingAction = '';
+  String? renameFolderOld, renameFileOld;
+  List<dynamic> pendingApps = [];
   DateTime now = DateTime.now();
   Timer? clockTimer, sideTimer, tickTimer;
   final scroll = ScrollController(), sideScroll = ScrollController(), introScroll = ScrollController();
   List<dynamic> allApps = [];
-  final introLines = <String>[], sideLines = <String>[], aiHistory = <Map<String,String>>[];
+  final introLines = <String>[], sideLines = <String>[], cmdHistory = <String>[];
+  final aiHistory = <Map<String,String>>[];
   final players = List.generate(4, (_) => AudioPlayer());
   final tts = FlutterTts();
   Directory? vaultDir; List<String> vaultFolders = []; String? openFolder; List<File> vaultFiles = [];
@@ -269,10 +351,11 @@ class _GhostPageState extends State<GhostPage> {
         vaultFiles = dir.existsSync() ? dir.listSync().whereType<File>().toList() : [];
         vaultFiles.sort((a, b) => a.path.compareTo(b.path)); }
       if (mounted) setState(() {});
-    } catch (_) {}
+    } catch (e) { if (!locked) add('ERROR vault: $e'); }
   }
-  void createFolder() { keySound(); setState(() { namingFolder = true; writingNote = false; input = ''; }); }
-  void addNote() { keySound(); setState(() { writingNote = true; namingFolder = false; input = ''; }); }
+  void createFolder() { keySound(); setState(() { namingFolder = true; writingNote = false; searching = false; input = ''; }); }
+  void addNote() { keySound(); setState(() { writingNote = true; namingFolder = false; searching = false; input = ''; }); }
+  void startSearch() { keySound(); setState(() { searching = true; namingFolder = false; writingNote = false; input = vaultQuery; }); }
   Future<void> addPhoto() async {
     if (openFolder == null || vaultDir == null) return;
     final img = await ImagePicker().pickImage(source: ImageSource.gallery);
@@ -299,15 +382,15 @@ class _GhostPageState extends State<GhostPage> {
     super.initState(); loadVault();
     if (sessionUnlocked) InstalledApps.getInstalledApps()
         .then((a) { if (mounted) setState(() => allApps = a); }).catchError((_) {});
-    clockTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+    clockTimer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
       if (mounted) setState(() => now = DateTime.now()); });
-    sideTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+    sideTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!mounted || locked || showIntro || reveal < 4) return;
       setState(() { for (var i = 0; i < 3; i++) sideLines.add(autoPool[autoIndex++ % autoPool.length]);
         if (sideLines.length > 90) sideLines.removeRange(0, sideLines.length - 90); });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (sideScroll.hasClients) sideScroll.jumpTo(sideScroll.position.maxScrollExtent); }); });
-    tickTimer = Timer.periodic(const Duration(milliseconds: 150), (_) {
+    tickTimer = Timer.periodic(const Duration(milliseconds: 400), (_) {
       if (mounted && !locked) setState(() => tick++); });
   }
   @override void dispose() { clockTimer?.cancel(); sideTimer?.cancel(); tickTimer?.cancel();
@@ -336,8 +419,18 @@ class _GhostPageState extends State<GhostPage> {
     if (key == '⌫') { if (input.isNotEmpty) setState(() => input = input.substring(0, input.length - 1)); }
     else if (key == '⏎') { submit(); return; }
     else if (key == 'SPACE') setState(() => input += ' ');
-    else if (key == '⇧' || key == '123' || key == '#+=') return;
-    else setState(() => input += key);
+    else if (key == '⇧') { setState(() => shift = !shift); return; }
+    else if (key == '123') { setState(() => kbMode = 1); return; }
+    else if (key == '#+=') { setState(() => kbMode = 2); return; }
+    else if (key == 'ABC') { setState(() => kbMode = 0); return; }
+    else setState(() => input += shift && kbMode == 0 ? key.toUpperCase() : key);
+    updateLive();
+  }
+  void historyMove(int dir) {
+    if (cmdHistory.isEmpty) return;
+    keySound();
+    setState(() { histIndex = (histIndex + dir).clamp(-1, cmdHistory.length - 1);
+      input = histIndex < 0 ? '' : cmdHistory[histIndex]; });
     updateLive();
   }
   Future<void> startReveal() async {
@@ -391,6 +484,20 @@ class _GhostPageState extends State<GhostPage> {
   }
   Future<void> submit() async {
     final text = input.trim(); setState(() => input = '');
+    if (searching) { setState(() { searching = false; vaultQuery = text.toLowerCase(); }); return; }
+    if (renameFolderOld != null) { final old = renameFolderOld; renameFolderOld = null;
+      if (text.isNotEmpty && vaultDir != null) {
+        try { await Directory('${vaultDir!.path}/$old')
+            .rename('${vaultDir!.path}/${text.replaceAll(RegExp(r'[/\\]'), '_')}');
+          if (openFolder == old) openFolder = text; } catch (e) { add('ERROR rename: $e'); }
+        await loadVault(); } return; }
+    if (renameFileOld != null) { final old = renameFileOld; renameFileOld = null;
+      if (text.isNotEmpty && vaultDir != null && openFolder != null) {
+        final ext = old!.contains('.') ? '.${old.split('.').last}' : '';
+        try { await File('${vaultDir!.path}/$openFolder/$old')
+            .rename('${vaultDir!.path}/$openFolder/${text.replaceAll(RegExp(r'[/\\]'), '_')}$ext'); }
+        catch (e) { add('ERROR rename: $e'); }
+        await loadVault(); } return; }
     if (namingFolder) { setState(() => namingFolder = false);
       if (text.isNotEmpty && vaultDir != null) {
         await Directory('${vaultDir!.path}/${text.replaceAll(RegExp(r'[/\\]'), '_')}').create(recursive: true);
@@ -399,7 +506,9 @@ class _GhostPageState extends State<GhostPage> {
       if (text.isNotEmpty && vaultDir != null && openFolder != null) {
         await File('${vaultDir!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.txt').writeAsString(text);
         await loadVault(); } return; }
-    if (!locked) { removeLive(); await runCommand(text); return; }
+    if (!locked) { removeLive();
+      if (text.isNotEmpty) { cmdHistory.insert(0, text); histIndex = -1; }
+      await runCommand(text); return; }
     if (!checkPassword(text)) { HapticFeedback.heavyImpact();
       setState(() => lockMsg = exitMode ? 'ACCESS DENIED // WRONG EXIT CODE' : 'ACCESS DENIED // TRY AGAIN'); return; }
     if (exitMode) { ghostArmed = false; sessionUnlocked = false;
@@ -437,16 +546,42 @@ class _GhostPageState extends State<GhostPage> {
     try { await fakeHack(app.name);
       try { await homeChannel.invokeMethod('allowOnce', {'package': app.packageName}); } catch (_) {}
       await InstalledApps.startApp(app.packageName);
-    } catch (_) { add('ERROR: could not open ${app.name}'); }
+    } catch (e) { add('ERROR: could not open ${app.name}: $e'); }
     finally { if (mounted) setState(() => busy = false); }
   }
   List<dynamic> findApps(String code) => allApps.where((a) {
     final n = a.name.toLowerCase().trim();
     return n.isNotEmpty && n[0] == code[0] && n[n.length - 1] == code[1]; }).toList();
+  Future<void> toggleLock(dynamic app) async {
+    List<dynamic> lockedPkgs = [];
+    try { lockedPkgs = await homeChannel.invokeMethod<List<dynamic>>('getLocked') ?? []; }
+    catch (e) { add('ERROR getLocked: $e'); }
+    final packages = lockedPkgs.map((e) => e.toString()).toList();
+    if (packages.contains(app.packageName)) { packages.remove(app.packageName); add('🔓 UNLOCKED :: ${app.name}'); }
+    else { packages.add(app.packageName); add('🔒 LOCKED :: ${app.name}');
+      add('Enable Accessibility for hsisa once, or it will not block.');
+      try { await homeChannel.invokeMethod('openAccessibility'); } catch (_) {} }
+    try { await homeChannel.invokeMethod('setLocked', {'packages': packages}); }
+    catch (e) { add('ERROR setLocked: $e'); }
+  }
+  void chooseApps(List<dynamic> found, String action) {
+    pendingApps = found; pendingAction = action;
+    add('Found ${found.length} apps, type number:');
+    for (var i = 0; i < found.length; i++) add('${i + 1}. ${found[i].name}');
+  }
   Future<void> runCommand(String raw) async {
     var text = raw.trim(); var lower = text.toLowerCase();
     if (lower.startsWith('/')) { text = text.substring(1); lower = lower.substring(1); }
     if (text.isEmpty) return;
+    if (pendingApps.isNotEmpty) {
+      final n = int.tryParse(text);
+      if (n != null && n >= 1 && n <= pendingApps.length) {
+        final app = pendingApps[n - 1]; final action = pendingAction;
+        pendingApps = []; pendingAction = '';
+        add('ghost@hsisa:~\$ $text :: ${app.name}');
+        if (action == 'lock') await toggleLock(app); else await launchApp(app);
+        return; }
+      pendingApps = []; pendingAction = ''; }
     const exact = {'k': 'hsisa/', 'khabi': 'hsisa/', 'ch': 'help', 'chno': 'help',
       'ms': 'clear', 'msah': 'clear', 'c': 'copy', 'copi': 'copy',
       'kh': 'khr', 'khroj': 'khr', 'd': 'flash', 'daw': 'flash',
@@ -458,10 +593,10 @@ class _GhostPageState extends State<GhostPage> {
         ['s ', '9fal '], ['sadd ', '9fal '],
         ['n ', 'note '], ['ktab ', 'note '],
         ['sw ', 'comment '], ['sawb ', 'comment '],
-        ['hd ', 'hder ']]) {
+        ['hd ', 'hder '], ['ln ', 'loun '], ['kf ', 'khat ']]) {
       if (lower.startsWith(p[0])) { text = p[1] + text.substring(p[0].length); lower = text.toLowerCase(); break; } }
     if (lower == 'hsisa/' || lower == 'hsisa') {
-      setState(() { filesMode = !filesMode; openFolder = null; namingFolder = false; writingNote = false; });
+      setState(() { filesMode = !filesMode; openFolder = null; namingFolder = false; writingNote = false; searching = false; vaultQuery = ''; });
       keySound();
       if (filesMode) await loadVault(); else add('ghost@hsisa:~\$ /k :: files closed');
       return; }
@@ -470,7 +605,20 @@ class _GhostPageState extends State<GhostPage> {
       '/s wp = lock app, /md = locked, /h = unlock all','/d = flash, /sk = silent',
       '/b = battery, /a = all apps','/n ... = note, /kt = notes',
       '/sw ... = make code, /sl = fix copied code, /c = copy',
-      '/hd ... = chat AI, /ms = clear, /kh = exit, /ch = help']); return; }
+      '/hd ... = chat AI, /ms = clear, /kh = exit, /ch = help',
+      '/ln azra9 = theme blue, akhdar, ahmar, banafsaji','/kf kbir = big font, sghir = small']); return; }
+    if (lower.startsWith('loun ')) {
+      final name = lower.substring(5).trim();
+      const themes = {'azra9': Color(0xFF38BDF8), 'akhdar': Color(0xFF22C55E),
+        'ahmar': Color(0xFFEF4444), 'banafsaji': Color(0xFFA855F7), 'asfar': Color(0xFFFACC15)};
+      final col = themes[name];
+      if (col == null) add('Themes: azra9 akhdar ahmar banafsaji asfar');
+      else { setState(() { purple = col; dim = col.withOpacity(0.75); }); add('THEME :: $name'); }
+      return; }
+    if (lower.startsWith('khat ')) {
+      final name = lower.substring(5).trim();
+      setState(() => consoleFont = name == 'kbir' ? 16 : name == 'sghir' ? 10.5 : 12.5);
+      add('FONT :: $name'); return; }
     if (lower == 'clear') { setState(() => lines.clear()); liveLine = false; return; }
     if (lower == 'copy') {
       if (lastGenerated.isEmpty) add('Nothing to copy. Use /sw first.');
@@ -478,22 +626,27 @@ class _GhostPageState extends State<GhostPage> {
     if (lower == 'khr' || lower == 'exit' || lower == 'lock') { sessionUnlocked = false;
       setState(() { locked = true; exitMode = true; lockMsg = 'ENTER EXIT CODE'; input = ''; reveal = 0; filesMode = false; }); return; }
     if (lower == 'flash') { var on = false;
-      try { on = await homeChannel.invokeMethod<bool>('flash') ?? false; } catch (_) {}
+      try { on = await homeChannel.invokeMethod<bool>('flash') ?? false; }
+      catch (e) { add('ERROR flash: $e'); return; }
       add(on ? 'FLASH :: ON 🔦' : 'FLASH :: OFF'); return; }
     if (lower == 'sakat') { var silent = false;
-      try { silent = await homeChannel.invokeMethod<bool>('sakat') ?? false; } catch (_) {}
+      try { silent = await homeChannel.invokeMethod<bool>('sakat') ?? false; }
+      catch (e) { add('ERROR sakat: $e'); return; }
       add(silent ? 'SILENT MODE :: ON 🔇' : 'SILENT MODE :: OFF 🔊'); return; }
     if (lower == 'sys') { var level = -1;
-      try { level = await Battery().batteryLevel; } catch (_) {}
+      try { level = await Battery().batteryLevel; } catch (e) { add('ERROR battery: $e'); }
       addMany(['BATTERY :: $level%','APPS LOADED :: ${allApps.length}','GHOST ARMED :: $ghostArmed']); return; }
     if (lower.startsWith('note ')) {
-      try { await homeChannel.invokeMethod('noteAdd', {'note': text.substring(5).trim()}); } catch (_) {}
+      try { await homeChannel.invokeMethod('noteAdd', {'note': text.substring(5).trim()}); }
+      catch (e) { add('ERROR note: $e'); return; }
       add('NOTE SAVED 🔒'); return; }
     if (lower == 'notes') { var notes = '';
-      try { notes = await homeChannel.invokeMethod<String>('notesGet') ?? ''; } catch (_) {}
+      try { notes = await homeChannel.invokeMethod<String>('notesGet') ?? ''; }
+      catch (e) { add('ERROR notes: $e'); return; }
       if (notes.trim().isEmpty) add('No notes yet. Use /n + text'); else addMany(notes.trim().split('\n')); return; }
     if (lower == 'hal') {
-      try { await homeChannel.invokeMethod('setLocked', {'packages': <String>[]}); } catch (_) {}
+      try { await homeChannel.invokeMethod('setLocked', {'packages': <String>[]}); }
+      catch (e) { add('ERROR unlock: $e'); return; }
       add('ALL APPS UNLOCKED 🔓'); return; }
     if (lower == 'islah' || lower == 'fix') {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
@@ -527,11 +680,14 @@ class _GhostPageState extends State<GhostPage> {
       if (mounted) setState(() => busy = false); return; }
     setState(() => busy = true);
     try { if (allApps.isEmpty) allApps = await InstalledApps.getInstalledApps(); }
-    catch (_) { add('ERROR: no permission to read apps'); setState(() => busy = false); return; }
+    catch (e) { add('ERROR permission: cannot read apps: $e'); setState(() => busy = false); return; }
+    if (allApps.isEmpty) { add('ERROR permission: no apps found, check QUERY_ALL_PACKAGES');
+      setState(() => busy = false); return; }
     if (lower == 'apps') { await typeOut(allApps.map((a) => a.name.toString()).toList());
       setState(() => busy = false); return; }
     if (lower == '9fal list') { List<dynamic> lockedPkgs = [];
-      try { lockedPkgs = await homeChannel.invokeMethod<List<dynamic>>('getLocked') ?? []; } catch (_) {}
+      try { lockedPkgs = await homeChannel.invokeMethod<List<dynamic>>('getLocked') ?? []; }
+      catch (e) { add('ERROR getLocked: $e'); }
       if (lockedPkgs.isEmpty) add('No locked apps. Use /s wp');
       for (final pkg in lockedPkgs) { final app = allApps.where((a) => a.packageName == pkg).toList();
         add('🔒 ${app.isEmpty ? pkg : app.first.name}'); }
@@ -541,26 +697,23 @@ class _GhostPageState extends State<GhostPage> {
       if (code.length < 2) { add('Usage: /s wp'); setState(() => busy = false); return; }
       final found = findApps(code);
       if (found.isEmpty) { add('No app for "$code"'); setState(() => busy = false); return; }
-      final app = found.first; List<dynamic> lockedPkgs = [];
-      try { lockedPkgs = await homeChannel.invokeMethod<List<dynamic>>('getLocked') ?? []; } catch (_) {}
-      final packages = lockedPkgs.map((e) => e.toString()).toList();
-      if (packages.contains(app.packageName)) { packages.remove(app.packageName); add('🔓 UNLOCKED :: ${app.name}'); }
-      else { packages.add(app.packageName); add('🔒 LOCKED :: ${app.name}');
-        add('Enable Accessibility for hsisa once, or it will not block.');
-        try { await homeChannel.invokeMethod('openAccessibility'); } catch (_) {} }
-      try { await homeChannel.invokeMethod('setLocked', {'packages': packages}); } catch (_) {}
-      setState(() => busy = false); return; }
+      setState(() => busy = false);
+      if (found.length > 1) { chooseApps(found, 'lock'); return; }
+      await toggleLock(found.first); return; }
     if (lower.startsWith('play go')) {
       final code = lower.substring(7).trim();
       if (code.length < 2) { add('Usage: /f im'); setState(() => busy = false); return; }
       final found = findApps(code);
       if (found.isEmpty) { add('No app for "$code"'); setState(() => busy = false); return; }
-      if (found.length > 1) add('Found ${found.length}: ${found.map((a) => a.name).join(', ')}');
-      setState(() => busy = false); await launchApp(found.first); return; }
+      setState(() => busy = false);
+      if (found.length > 1) { chooseApps(found, 'open'); return; }
+      await launchApp(found.first); return; }
     final search = {'ig': 'instagram', 'wa': 'whatsapp'}[lower] ?? lower;
     final found = allApps.where((a) => a.name.toLowerCase().contains(search)).toList();
     if (found.isEmpty) { add('App not found: $lower'); setState(() => busy = false); return; }
-    setState(() => busy = false); await launchApp(found.first);
+    setState(() => busy = false);
+    if (found.length > 1) { chooseApps(found, 'open'); return; }
+    await launchApp(found.first);
   }
   Widget chip(String label, VoidCallback fn) => Padding(padding: const EdgeInsets.only(right: 8),
     child: InkWell(onTap: fn, child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -568,6 +721,8 @@ class _GhostPageState extends State<GhostPage> {
       child: Text(label, style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 14)))));
   Widget systemResult() {
     final q = input.trim().toLowerCase();
+    const cmds = ['/k','/f ','/s ','/md','/h','/d','/sk','/b','/a','/n ','/kt','/sw ','/sl','/c','/hd ','/ms','/kh','/ch','/ln ','/kf '];
+    final cmdSugg = q.startsWith('/') ? cmds.where((c) => c.startsWith(q)).toList() : <String>[];
     final sugg = (locked || q.isEmpty || q.startsWith('/')) ? <dynamic>[]
         : allApps.where((a) => a.name.toLowerCase().contains(q)).take(8).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -575,23 +730,27 @@ class _GhostPageState extends State<GhostPage> {
         child: Text('SYSTEM RESULT', style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 12))),
       SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 10), children: [
-          if (sugg.isEmpty) ...[chip('/a', () => runCommand('a')), chip('/d', () => runCommand('d')),
+          if (cmdSugg.isNotEmpty) for (final c in cmdSugg) chip(c.trim(), () {
+            keySound(); setState(() => input = c); updateLive(); })
+          else if (sugg.isEmpty) ...[chip('/a', () => runCommand('a')), chip('/d', () => runCommand('d')),
             chip('/b', () => runCommand('b')), chip('/kt', () => runCommand('kt'))]
           else for (final app in sugg) chip(app.name, () => launchApp(app))]))]);
   }
   Widget folder(String name, {double size = 34, double icon = 24, double font = 7}) => InkWell(
-    onTap: () async { keySound(); setState(() { filesMode = true; openFolder = name; }); await loadVault(); },
+    onTap: () async { keySound(); setState(() { filesMode = true; openFolder = name; vaultQuery = ''; }); await loadVault(); },
     onLongPress: () async {
       if (vaultDir == null) return;
-      final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
+      final choice = await showDialog<String>(context: context, builder: (_) => AlertDialog(
         backgroundColor: const Color(0xFF141422),
-        title: Text('تمسح $name؟', style: const TextStyle(color: purple, fontFamily: 'monospace')),
-        content: const Text('غادي يتمسح الملف وكلشي اللي فيه.', style: TextStyle(color: Colors.white70)),
-        actions: [TextButton(onPressed: () => Navigator.pop(context, false),
-            child: const Text('لا', style: TextStyle(color: Colors.white70))),
-          TextButton(onPressed: () => Navigator.pop(context, true),
-            child: const Text('مسح', style: TextStyle(color: Colors.red)))]));
-      if (ok == true) { await Directory('${vaultDir!.path}/$name').delete(recursive: true);
+        title: Text(name, style: TextStyle(color: purple, fontFamily: 'monospace')),
+        actions: [TextButton(onPressed: () => Navigator.pop(context, 'rename'),
+            child: const Text('بدل السمية', style: TextStyle(color: Colors.white))),
+          TextButton(onPressed: () => Navigator.pop(context, 'delete'),
+            child: const Text('مسح', style: TextStyle(color: Colors.red))),
+          TextButton(onPressed: () => Navigator.pop(context),
+            child: const Text('لا', style: TextStyle(color: Colors.white70)))]));
+      if (choice == 'rename') setState(() { renameFolderOld = name; input = ''; });
+      if (choice == 'delete') { await Directory('${vaultDir!.path}/$name').delete(recursive: true);
         if (openFolder == name) openFolder = null; await loadVault(); } },
     child: SizedBox(width: size, child: Column(mainAxisSize: MainAxisSize.min, children: [
       Icon(Icons.folder, color: Colors.white, size: icon),
@@ -600,19 +759,22 @@ class _GhostPageState extends State<GhostPage> {
   Widget vaultBtn(String label, VoidCallback fn) => InkWell(onTap: fn, child: Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
     decoration: BoxDecoration(border: Border.all(color: purple), borderRadius: BorderRadius.circular(8)),
-    child: Text(label, style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12))));
+    child: Text(label, style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12))));
   Widget matrixBox() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#%&*+=<>:/|';
     final rnd = Random(tick);
     final text = List.generate(24, (_) =>
       List.generate(34, (_) => chars[rnd.nextInt(chars.length)]).join()).join('\n');
-    return Container(height: 165, padding: const EdgeInsets.all(4),
+    return RepaintBoundary(child: Container(height: 165, padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.6))),
       child: ClipRect(child: Text(text, maxLines: 24, softWrap: false,
         style: const TextStyle(color: Color(0xFF38BDF8), fontFamily: 'monospace',
-          fontSize: 6.5, height: 1.05, letterSpacing: 1))));
+          fontSize: 6.5, height: 1.05, letterSpacing: 1)))));
   }
-  Widget filesScreen() => Expanded(child: Padding(
+  Widget filesScreen() {
+    final shownFolders = vaultFolders.where((n) => n.toLowerCase().contains(vaultQuery)).toList();
+    final shownFiles = vaultFiles.where((f) => f.path.split('/').last.toLowerCase().contains(vaultQuery)).toList();
+    return Expanded(child: Padding(
     padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
     child: Container(width: double.infinity,
       decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
@@ -620,41 +782,48 @@ class _GhostPageState extends State<GhostPage> {
         const Padding(padding: EdgeInsets.only(top: 10),
           child: Text('WORLD VIEW // /k', style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 13, letterSpacing: 2))),
         const SizedBox(height: 8),
-        CustomPaint(size: const Size(190, 190), painter: GlobePainter(tick)),
+        RepaintBoundary(child: CustomPaint(size: const Size(190, 190), painter: GlobePainter(tick, purple))),
         const SizedBox(height: 10),
-        if (namingFolder) Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        if (namingFolder || renameFolderOld != null || searching) Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(border: Border.all(color: green), borderRadius: BorderRadius.circular(8)),
-          child: Text('سمي الملف: $input▌', style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)))
-        else vaultBtn('+ ملف جديد', createFolder),
+          child: Text('${searching ? 'قلب على' : renameFolderOld != null ? 'سمية جديدة' : 'سمي الملف'}: $input▌',
+            style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14)))
+        else Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          vaultBtn('+ ملف جديد', createFolder), const SizedBox(width: 8),
+          vaultBtn('🔍 قلب', startSearch),
+          if (vaultQuery.isNotEmpty) ...[const SizedBox(width: 8),
+            vaultBtn('✕ $vaultQuery', () => setState(() => vaultQuery = ''))]]),
         const SizedBox(height: 12),
-        Expanded(child: vaultFolders.isEmpty
-          ? const Center(child: Text('ما كاين حتى ملف دابا\nصاوب أول ملف وسميه', textAlign: TextAlign.center,
-              style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 13, height: 1.6)))
+        Expanded(child: shownFolders.isEmpty
+          ? Center(child: Text(vaultQuery.isEmpty ? 'ما كاين حتى ملف دابا\nصاوب أول ملف وسميه' : 'ما لقينا والو',
+              textAlign: TextAlign.center, style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 13, height: 1.6)))
           : SingleChildScrollView(child: Wrap(spacing: 14, runSpacing: 16, alignment: WrapAlignment.center,
-              children: [for (final name in vaultFolders) folder(name, size: 62, icon: 46, font: 11)]))),
-        const Padding(padding: EdgeInsets.only(bottom: 8),
+              children: [for (final name in shownFolders) folder(name, size: 62, icon: 46, font: 11)]))),
+        Padding(padding: const EdgeInsets.only(bottom: 8),
           child: Text('Type /k again to go back', style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 11)))])
       : Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 4), child: Row(children: [
-          InkWell(onTap: () { keySound(); setState(() { openFolder = null; writingNote = false; }); },
-            child: const Text('← رجوع', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 15))),
+          InkWell(onTap: () { keySound(); setState(() { openFolder = null; writingNote = false; vaultQuery = ''; }); },
+            child: Text('← رجوع', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 15))),
           const SizedBox(width: 10),
           Expanded(child: Text(openFolder!, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 15))),
+          vaultBtn('🔍', startSearch), const SizedBox(width: 5),
           vaultBtn('+ تصويرة', addPhoto), const SizedBox(width: 5),
           vaultBtn('+ فيديو', addVideo), const SizedBox(width: 5),
           vaultBtn('+ مذكرة', addNote)])),
-        if (writingNote) Container(margin: const EdgeInsets.all(10), width: double.infinity,
+        if (writingNote || renameFileOld != null || searching) Container(margin: const EdgeInsets.all(10), width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(border: Border.all(color: green), borderRadius: BorderRadius.circular(8)),
-          child: Text('المذكرة: $input▌', style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14))),
-        Expanded(child: vaultFiles.isEmpty
-          ? const Center(child: Text('هاد الملف خاوي\nزيد تصويرة ولا فيديو ولا مذكرة', textAlign: TextAlign.center,
-              style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 13, height: 1.6)))
+          child: Text('${searching ? 'قلب على' : renameFileOld != null ? 'سمية جديدة' : 'المذكرة'}: $input▌',
+            style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 14))),
+        Expanded(child: shownFiles.isEmpty
+          ? Center(child: Text(vaultQuery.isEmpty ? 'هاد الملف خاوي\nزيد تصويرة ولا فيديو ولا مذكرة' : 'ما لقينا والو',
+              textAlign: TextAlign.center, style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 13, height: 1.6)))
           : GridView.builder(padding: const EdgeInsets.all(10),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 8, mainAxisSpacing: 8),
-              itemCount: vaultFiles.length, itemBuilder: (_, i) {
-                final file = vaultFiles[i], path = file.path.toLowerCase();
+              itemCount: shownFiles.length, itemBuilder: (_, i) {
+                final file = shownFiles[i], path = file.path.toLowerCase();
                 final isNote = path.endsWith('.txt'), isVideo = path.endsWith('.mp4') || path.endsWith('.mov');
                 return InkWell(
                   onTap: () async {
@@ -665,50 +834,80 @@ class _GhostPageState extends State<GhostPage> {
                         content: SingleChildScrollView(child: SelectableText(text,
                           style: const TextStyle(color: Colors.white, fontFamily: 'monospace', height: 1.5))),
                         actions: [TextButton(onPressed: () => Navigator.pop(context),
-                          child: const Text('سد', style: TextStyle(color: purple)))])); }
+                          child: Text('سد', style: TextStyle(color: purple)))])); }
                     else { showDialog(context: context, builder: (_) => Dialog(backgroundColor: Colors.black,
                         child: Image.file(file, fit: BoxFit.contain))); } },
-                  onLongPress: () async { await file.delete(); await loadVault(); },
+                  onLongPress: () async {
+                    final choice = await showDialog<String>(context: context, builder: (_) => AlertDialog(
+                      backgroundColor: const Color(0xFF141422),
+                      title: Text(file.path.split('/').last, style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 14)),
+                      actions: [TextButton(onPressed: () => Navigator.pop(context, 'rename'),
+                          child: const Text('بدل السمية', style: TextStyle(color: Colors.white))),
+                        TextButton(onPressed: () => Navigator.pop(context, 'export'),
+                          child: const Text('صدّر', style: TextStyle(color: Colors.white))),
+                        TextButton(onPressed: () => Navigator.pop(context, 'delete'),
+                          child: const Text('مسح', style: TextStyle(color: Colors.red)))]));
+                    if (choice == 'rename') setState(() { renameFileOld = file.path.split('/').last; input = ''; });
+                    if (choice == 'export') { try {
+                      if (isNote) await Clipboard.setData(ClipboardData(text: await file.readAsString()));
+                      else if (isVideo) await Gal.putVideo(file.path);
+                      else await Gal.putImageBytes(await file.readAsBytes(),
+                        name: 'hsisa_${DateTime.now().millisecondsSinceEpoch}'); }
+                      catch (e) { add('ERROR export: $e'); } }
+                    if (choice == 'delete') { await file.delete(); await loadVault(); } },
                   child: isVideo
                     ? Container(decoration: BoxDecoration(color: const Color(0xFF1E1E2E),
                           border: Border.all(color: dim.withOpacity(0.7)), borderRadius: BorderRadius.circular(8)),
-                        child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(Icons.play_circle_fill, color: purple, size: 40), SizedBox(height: 4),
-                          Text('فيديو', style: TextStyle(color: Colors.white70, fontSize: 11))]))
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Icon(Icons.play_circle_fill, color: purple, size: 40), const SizedBox(height: 4),
+                          const Text('فيديو', style: TextStyle(color: Colors.white70, fontSize: 11))]))
                     : isNote
                     ? Container(padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(color: const Color(0xFF1E1E2E),
                           border: Border.all(color: dim.withOpacity(0.7)), borderRadius: BorderRadius.circular(8)),
                         child: FutureBuilder<String>(future: file.readAsString(), builder: (_, snap) => Column(
                           crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            const Icon(Icons.sticky_note_2, color: purple, size: 20), const SizedBox(height: 4),
+                            Icon(Icons.sticky_note_2, color: purple, size: 20), const SizedBox(height: 4),
                             Expanded(child: Text(snap.data ?? '',
                               style: const TextStyle(color: Colors.white70, fontSize: 10, height: 1.3)))])))
                     : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(file, fit: BoxFit.cover))); })),
-        const Padding(padding: EdgeInsets.only(bottom: 8),
-          child: Text('ضغط طويل على أي حاجة باش تمسحها', style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 11)))]))));
-  Widget keyBtn(String label, {int flex = 1}) => Expanded(flex: flex, child: InkWell(
+        Padding(padding: const EdgeInsets.only(bottom: 8),
+          child: Text('ضغط طويل: بدل السمية، صدّر، ولا مسح', style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 11)))]))));
+  }
+  Widget keyBtn(String label, {int flex = 1}) {
+    final shown = shift && kbMode == 0 && label.length == 1 ? label.toUpperCase() : label;
+    return Expanded(flex: flex, child: InkWell(
     onTap: () => pressKey(label),
     child: Container(height: 52, alignment: Alignment.center,
+      decoration: label == '⇧' && shift ? BoxDecoration(color: purple.withOpacity(0.25),
+        borderRadius: BorderRadius.circular(8)) : null,
       child: label == 'SPACE'
         ? Container(height: 44, margin: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(border: Border.all(color: purple), borderRadius: BorderRadius.circular(8)))
-        : Text(label, style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 21)))));
+        : Text(shown, style: TextStyle(color: purple, fontFamily: 'monospace',
+            fontSize: label.length > 2 ? 15 : 21))))); }
   Widget keyboard() {
-    const rows = [['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l','_'],
-      ['⇧','z','x','c','v','b','n','m','⌫']];
+    final rows = kbMode == 1
+      ? [['1','2','3','4','5','6','7','8','9','0'],['-','/',':',';','(',')','@','&','.','⌫'],
+         ['#+=',',','?','!','_','+','=','*','%']]
+      : kbMode == 2
+      ? [['[',']','{','}','#','%','^','*','+','='],['_','\\','|','~','<','>','€','£','¥','⌫'],
+         ['123','.',',','?','!','@','&','(',')']]
+      : [['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l','_'],
+         ['⇧','z','x','c','v','b','n','m','⌫']];
     return Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 8), child: Column(children: [
       for (final row in rows) Row(children: [for (final k in row) keyBtn(k)]),
-      Row(children: [keyBtn('/'), keyBtn('123', flex: 2), keyBtn('SPACE', flex: 5), keyBtn('#+=', flex: 2)])]));
+      Row(children: [keyBtn('/'), keyBtn(kbMode == 0 ? '123' : 'ABC', flex: 2),
+        keyBtn('SPACE', flex: 5), keyBtn(kbMode == 2 ? 'ABC' : '#+=', flex: 2)])]));
   }
   Widget lockScreen() => Expanded(child: Container(color: Colors.black, alignment: Alignment.center,
     child: Container(width: 300, padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
       decoration: BoxDecoration(border: Border.all(color: purple, width: 1.6),
         boxShadow: [BoxShadow(color: purple.withOpacity(0.35), blurRadius: 22)]),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.lock, color: purple, size: 52), const SizedBox(height: 16),
+        Icon(Icons.lock, color: purple, size: 52), const SizedBox(height: 16),
         Text(exitMode ? 'GHOST // EXIT LOCK' : 'GHOST // LOCKED',
-          style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 15, letterSpacing: 2)),
+          style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 15, letterSpacing: 2)),
         const SizedBox(height: 10),
         Text(lockMsg, textAlign: TextAlign.center,
           style: const TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 13)),
@@ -747,18 +946,18 @@ class _GhostPageState extends State<GhostPage> {
         if (!locked && !filesMode) ...[
           if (reveal >= 5) Padding(padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(width: 165, height: 165, child: Stack(alignment: Alignment.center, children: [
-                CustomPaint(size: const Size(165, 165), painter: ClockPainter(now)),
+              RepaintBoundary(child: SizedBox(width: 165, height: 165, child: Stack(alignment: Alignment.center, children: [
+                CustomPaint(size: const Size(165, 165), painter: ClockPainter(now, purple)),
                 Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(days[now.weekday - 1], style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12, letterSpacing: 2)),
+                  Text(days[now.weekday - 1], style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12, letterSpacing: 2)),
                   Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(time, style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 27, fontWeight: FontWeight.bold)),
+                    Text(time, style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 27, fontWeight: FontWeight.bold)),
                     const SizedBox(width: 3),
-                    Text(sec, style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 14))]),
-                  Text('${now.day}', style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 13))])])),
+                    Text(sec, style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 14))]),
+                  Text('${now.day}', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 13))])]))),
               const SizedBox(width: 10),
               Expanded(child: matrixBox())])) else const SizedBox(height: 171),
-          if (reveal >= 3) const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+          if (reveal >= 3) Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
             child: Align(alignment: Alignment.centerLeft,
               child: Text('⚒ console', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 14))))
           else const SizedBox(height: 26),
@@ -768,7 +967,7 @@ class _GhostPageState extends State<GhostPage> {
                 decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
                 child: ListView.builder(controller: scroll, itemCount: lines.length,
                   itemBuilder: (_, i) => Text(lines[i],
-                    style: const TextStyle(color: purple, fontFamily: 'monospace', fontSize: 12.5, height: 1.35))))
+                    style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: consoleFont, height: 1.35))))
                 : const SizedBox()),
               const SizedBox(width: 8),
               Expanded(flex: 3, child: reveal >= 4 ? Column(children: [
@@ -776,27 +975,34 @@ class _GhostPageState extends State<GhostPage> {
                   decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
                   child: ListView.builder(controller: sideScroll, itemCount: sideLines.length,
                     itemBuilder: (_, i) => Text(sideLines[i], maxLines: 1, softWrap: false,
-                      style: const TextStyle(color: dim, fontFamily: 'monospace', fontSize: 7.5, height: 1.3)))),
+                      style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 7.5, height: 1.3)))),
                 const SizedBox(height: 8),
                 Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(border: Border.all(color: dim.withOpacity(0.7))),
                   child: Column(children: [
                     const Text('WORLD VIEW', style: TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 9, letterSpacing: 1)),
                     const SizedBox(height: 4),
-                    CustomPaint(size: const Size(105, 105), painter: GlobePainter(tick)),
+                    RepaintBoundary(child: CustomPaint(size: const Size(105, 105), painter: GlobePainter(tick, purple))),
                     const SizedBox(height: 6),
                     if (vaultFolders.isEmpty)
-                      const Text('no files', style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9))
+                      Text('no files', style: TextStyle(color: dim, fontFamily: 'monospace', fontSize: 9))
                     else Wrap(spacing: 2, runSpacing: 6, alignment: WrapAlignment.center,
                       children: [for (final name in vaultFolders.take(6)) folder(name)])])),
                 const Expanded(child: SizedBox())]) : const SizedBox())]))),
           if (reveal >= 4) systemResult() else const SizedBox(height: 64)],
         if (locked || reveal >= 2) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: Row(children: [
           Expanded(child: Text(
-            input.isEmpty ? (locked ? 'Enter code' : namingFolder ? 'folder name' : writingNote ? 'note' : '/ch ...')
+            input.isEmpty ? (locked ? 'Enter code' : namingFolder ? 'folder name' : writingNote ? 'note' : searching ? 'search' : '/ch ...')
               : (locked ? '●' * input.length : input),
             style: TextStyle(color: input.isEmpty ? dim : purple, fontFamily: 'monospace', fontSize: 19,
               decoration: TextDecoration.underline, decorationColor: purple))),
+          if (!locked && !filesMode) ...[
+            InkWell(onTap: () => historyMove(1),
+              child: Text('↑', style: TextStyle(color: purple, fontSize: 24))),
+            const SizedBox(width: 10),
+            InkWell(onTap: () => historyMove(-1),
+              child: Text('↓', style: TextStyle(color: purple, fontSize: 24))),
+            const SizedBox(width: 14)],
           InkWell(onTap: () async { keySound();
             final data = await Clipboard.getData(Clipboard.kTextPlain);
             final pasted = (data?.text ?? '').replaceAll('\n', ' ').trim();
@@ -804,29 +1010,28 @@ class _GhostPageState extends State<GhostPage> {
             child: const Text('📋', style: TextStyle(fontSize: 22))),
           const SizedBox(width: 14),
           if (input.isNotEmpty) InkWell(onTap: () { keySound(); setState(() => input = ''); updateLive(); },
-            child: const Text('✕', style: TextStyle(color: purple, fontSize: 24))),
+            child: Text('✕', style: TextStyle(color: purple, fontSize: 24))),
           const SizedBox(width: 14),
           InkWell(onTap: () { keySound(); submit(); },
-            child: const Text('⏎', style: TextStyle(color: purple, fontSize: 26)))]))
+            child: Text('⏎', style: TextStyle(color: purple, fontSize: 26)))]))
         else const SizedBox(height: 36),
         if (locked || reveal >= 1) keyboard() else const SizedBox(height: 220)]),
       if (showIntro) Positioned.fill(child: introScreen())]))));
   }
 }
 class GlobePainter extends CustomPainter {
-  final int tick; GlobePainter(this.tick);
+  final int tick; final Color purple; GlobePainter(this.tick, this.purple);
   static const land = [[15, 70, -170, -55], [5, 15, -105, -75], [-55, 10, -80, -35], [35, 70, -10, 45],
     [-35, 35, -18, 52], [5, 75, 45, 180], [5, 35, 68, 90], [-40, -12, 112, 155], [30, 45, 130, 146]];
   @override void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2), r = size.width / 2 - 3;
-    const purple = Color(0xFFA855F7);
     canvas.drawCircle(center, r, Paint()..color = purple.withOpacity(0.9)
       ..style = PaintingStyle.stroke..strokeWidth = 1.4);
     final line = Paint()..color = purple.withOpacity(0.35)..style = PaintingStyle.stroke..strokeWidth = 0.8;
     for (final f in const [-0.66, -0.33, 0.0, 0.33, 0.66]) {
       final y = center.dy + f * r, w = r * sqrt(1 - f * f);
       canvas.drawOval(Rect.fromCenter(center: Offset(center.dx, y), width: w * 2, height: w * 0.36), line); }
-    final phase = tick * 0.05;
+    final phase = tick * 0.08;
     for (var i = 0; i < 6; i++) {
       final w = (r * cos(phase + i * pi / 6)).abs();
       canvas.drawOval(Rect.fromCenter(center: center, width: max(w * 2, 0.1), height: r * 2), line); }
@@ -838,13 +1043,12 @@ class GlobePainter extends CustomPainter {
           if (cos(lonR) <= 0.05) continue;
           canvas.drawCircle(Offset(center.dx + r * cos(latR) * sin(lonR), center.dy - r * sin(latR)), 1.6, dot); } } }
   }
-  @override bool shouldRepaint(GlobePainter old) => old.tick != tick;
+  @override bool shouldRepaint(GlobePainter old) => old.tick != tick || old.purple != purple;
 }
 class ClockPainter extends CustomPainter {
-  final DateTime now; ClockPainter(this.now);
+  final DateTime now; final Color purple; ClockPainter(this.now, this.purple);
   @override void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2), radius = size.width / 2;
-    const purple = Color(0xFFA855F7);
     final ring = Paint()..color = purple.withOpacity(0.85)..style = PaintingStyle.stroke..strokeWidth = 1.6;
     canvas.drawCircle(center, radius - 4, ring);
     canvas.drawCircle(center, radius - 18, ring..color = purple.withOpacity(0.35));
@@ -858,10 +1062,10 @@ class ClockPainter extends CustomPainter {
       final a = f * 2 * pi - pi / 2;
       canvas.drawLine(center, center + Offset(cos(a) * len, sin(a) * len),
         Paint()..color = col..strokeWidth = w..strokeCap = StrokeCap.round); }
-    hand((now.second + now.millisecond / 1000) / 60, radius - 24, 1.6, Colors.red);
+    hand(now.second / 60, radius - 24, 1.6, Colors.red);
     hand((now.minute + now.second / 60) / 60, radius - 34, 3, purple);
     hand(((now.hour % 12) + now.minute / 60) / 12, radius - 52, 4.5, Colors.white);
     canvas.drawCircle(center, 4, Paint()..color = purple);
   }
-  @override bool shouldRepaint(ClockPainter old) => old.now != now;
+  @override bool shouldRepaint(ClockPainter old) => old.now != now || old.purple != purple;
 }
