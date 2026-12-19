@@ -52,11 +52,12 @@ jobs:
         run: |
           mkdir -p assets
           cp ../lightningbulb-spacebar-click-keyboard-199448.mp3 assets/key.mp3
+          cp ../lordsonny-glass-cinematic-hit-161212.mp3 assets/glass.mp3
           python3 -c "
           path = 'pubspec.yaml'
           text = open(path).read()
           if 'assets/key.mp3' not in text:
-              text = text.replace('  uses-material-design: true\n', '  uses-material-design: true\n  assets:\n    - assets/key.mp3\n', 1)
+              text = text.replace('  uses-material-design: true\n', '  uses-material-design: true\n  assets:\n    - assets/key.mp3\n    - assets/glass.mp3\n', 1)
               open(path, 'w').write(text)
           "
 
