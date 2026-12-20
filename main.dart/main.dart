@@ -48,7 +48,7 @@ class GhostPage extends StatefulWidget{const GhostPage({super.key});@override St
 class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin{
 static Color purple=const Color(0xFFA855F7),dim=const Color(0xFF7C3AED);
 static const green=Color(0xFF22C55E),infoBlue=Color(0xFF29B6F6);
-bool locked=!sessionUnlocked,exitMode=false,busy=false,showIntro=false,live=false,filesMode=false,naming=false,noting=false,shift=false,xMode=false,xKeyboard=false,launchMode=false;
+bool locked=!sessionUnlocked,exitMode=false,busy=false,showIntro=false,live=false,filesMode=false,naming=false,noting=false,shift=false,xMode=false,xKeyboard=false,launchMode=false,pcMode=false;
 int introPhase=0,reveal=sessionUnlocked?5:0,playerIndex=0,kbMode=0,xCounter=0;
 double font=12.5;
 String input='',lockMsg='ENTER PASSWORD',lastGen='',pendingAction='',wGrey='',wGreen='';
@@ -74,29 +74,29 @@ Future<void> typeOut(List<String> ls)async{for(final line in ls){if(!mounted)ret
 void press(String k){if(busy||showIntro)return;keySound();if(k=='⌫'){if(input.isNotEmpty)setState(()=>input=input.substring(0,input.length-1));}else if(k=='SPACE')setState(()=>input+=' ');else if(k=='⇧'){setState(()=>shift=!shift);return;}else if(k=='123'){setState(()=>kbMode=1);return;}else if(k=='#+='){setState(()=>kbMode=2);return;}else if(k=='ABC'){setState(()=>kbMode=0);return;}else setState(()=>input+=shift&&kbMode==0?k.toUpperCase():k);updateLive();}
 Future<void> speak()async{final h=DateTime.now().hour;final g=h<12?'Good morning':h<18?'Good afternoon':'Good evening';try{await tts.setLanguage('en-US');await tts.setPitch(0.7);await tts.setSpeechRate(0.45);await tts.speak('Access granted. Welcome back, Hsisa. $g.');}catch(_){}}
 Future<void> startReveal()async{speak();for(var i=1;i<=5;i++){if(!mounted)return;setState(()=>reveal=i);keySound();await Future.delayed(const Duration(milliseconds:350));}await typeOut(['Initializing quantum encryption...','Access granted.','Ghost Console version 2.0-h','','users {','  hsisa: {','    uid: 1001','    home: /home/hsisa','  }','  ghost: {','    uid: 1337','    home: /home/ghost','  }','}','','Type /ch for commands','']);}
-Future<void> playIntro()async{setState((){showIntro=true;introPhase=0;introLines.clear();reveal=0;wGrey='';wGreen='';});final rnd=Random();String hex(int n)=>List.generate(n,(_)=>rnd.nextInt(16).toRadixString(16)).join();final boot=List.generate(180,(i)=>'[${(i*0.02).toStringAsFixed(3)}] loading ${hex(8)} :: OK ${hex(12)} ${hex(8)}');for(var i=0;i<boot.length;i+=4){if(!mounted)return;setState(()=>introLines.addAll(boot.sublist(i,min(i+4,boot.length))));keySound();await Future.delayed(const Duration(milliseconds:55));}if(!mounted)return;setState(()=>introPhase=2);const grey='GHOST-UI online hsisa';for(var i=1;i<=grey.length;i++){if(!mounted)return;setState(()=>wGrey=grey.substring(0,i));keySound();await Future.delayed(const Duration(milliseconds:45));}await Future.delayed(const Duration(milliseconds:200));const gr='system online';for(var i=1;i<=gr.length;i++){if(!mounted)return;setState(()=>wGreen=gr.substring(0,i));keySound();await Future.delayed(const Duration(milliseconds:45));}await Future.delayed(const Duration(milliseconds:400));if(!mounted)return;setState(()=>introPhase=3);shatter();await Future.delayed(const Duration(milliseconds:900));if(mounted)setState(()=>showIntro=false);await startReveal();}
+Future<void> playIntro()async{setState((){showIntro=true;introPhase=0;introLines.clear();reveal=0;wGrey='';wGreen='';});for(var i=0;i<22;i++){if(!mounted)return;keySound();await Future.delayed(const Duration(milliseconds:180));}if(!mounted)return;setState(()=>introPhase=2);const grey='GHOST-UI online hsisa';for(var i=1;i<=grey.length;i++){if(!mounted)return;setState(()=>wGrey=grey.substring(0,i));keySound();await Future.delayed(const Duration(milliseconds:45));}await Future.delayed(const Duration(milliseconds:200));const gr='system online';for(var i=1;i<=gr.length;i++){if(!mounted)return;setState(()=>wGreen=gr.substring(0,i));keySound();await Future.delayed(const Duration(milliseconds:45));}await Future.delayed(const Duration(milliseconds:400));if(!mounted)return;setState(()=>introPhase=3);shatter();await Future.delayed(const Duration(milliseconds:900));if(mounted)setState(()=>showIntro=false);await startReveal();}
 Future<void> submit()async{final text=input.trim();setState(()=>input='');if(naming){setState(()=>naming=false);if(text.isNotEmpty&&vault!=null){await Directory('${vault!.path}/$text').create(recursive:true);await loadVault();}return;}if(noting){setState(()=>noting=false);if(text.isNotEmpty&&vault!=null&&openFolder!=null){await File('${vault!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.txt').writeAsString(text);await loadVault();}return;}if(!locked){removeLive();await runCommand(text);return;}if(!checkPw(text)){HapticFeedback.heavyImpact();setState(()=>lockMsg='ACCESS DENIED // TRY AGAIN');return;}if(exitMode){ghostArmed=false;sessionUnlocked=false;try{await home.invokeMethod('openHomeSettings');}catch(_){}if(mounted)Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>const ChatPage()),(r)=>false);return;}var isHome=false;try{isHome=await home.invokeMethod<bool>('requestHome')??false;}catch(_){}if(!isHome){setState(()=>lockMsg='ACCESS DENIED // SELECT HSISA AS HOME');return;}ghostArmed=true;sessionUnlocked=true;setState((){locked=false;showIntro=true;introPhase=0;introLines.clear();reveal=0;});try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(_){}await playIntro();}
-Future<void> launchApp(dynamic app)async{if(busy){add('BUSY :: tsanna chwiya');return;}keySound();removeLive();setState((){busy=true;filesMode=false;xMode=false;xKeyboard=false;launchMode=true;});xTimer?.cancel();final rnd=Random();String hex(int n)=>List.generate(n,(_)=>rnd.nextInt(16).toRadixString(16)).join();add('----- LAUNCH SEQUENCE :: ${app.name} ----- ${hex(16)}');for(var i=0;i<28;i++){if(!mounted)return;addMany(List.generate(7,(_)=>'handshake 192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)} token ${hex(18)} :: OK'));if(i%3==0)keySound();await Future.delayed(const Duration(milliseconds:45));}try{await home.invokeMethod('allowOnce',{'package':app.packageName});}catch(_){}var opened=false;try{opened=await home.invokeMethod<bool>('launch',{'package':app.packageName})??false;}catch(e){add('LAUNCH ERROR :: $e');}if(!opened){try{await InstalledApps.startApp(app.packageName);opened=true;add('OPENED :: ${app.name}');}catch(e){add('MA T7ALCH :: ${app.name} (${app.packageName}) $e');}}else add('OPENED :: ${app.name}');if(mounted)setState((){busy=false;launchMode=false;});}
+Future<void> launchApp(dynamic app)async{if(busy){add('BUSY :: tsanna chwiya');return;}keySound();removeLive();setState((){busy=true;filesMode=false;xMode=false;xKeyboard=false;launchMode=true;pcMode=false;});xTimer?.cancel();final rnd=Random();String hex(int n)=>List.generate(n,(_)=>rnd.nextInt(16).toRadixString(16)).join();add('----- LAUNCH SEQUENCE :: ${app.name} ----- ${hex(16)}');for(var i=0;i<28;i++){if(!mounted)return;addMany(List.generate(7,(_)=>'handshake 192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)} token ${hex(18)} :: OK'));if(i%3==0)keySound();await Future.delayed(const Duration(milliseconds:45));}try{await home.invokeMethod('allowOnce',{'package':app.packageName});}catch(_){}var opened=false;try{opened=await home.invokeMethod<bool>('launch',{'package':app.packageName})??false;}catch(e){add('LAUNCH ERROR :: $e');}if(!opened){try{await InstalledApps.startApp(app.packageName);opened=true;add('OPENED :: ${app.name}');}catch(e){add('MA T7ALCH :: ${app.name} (${app.packageName}) $e');}}else add('OPENED :: ${app.name}');if(mounted)setState((){busy=false;launchMode=false;});}
 List<dynamic> findApps(String code){code=code.toLowerCase().replaceAll(' ','');const alias={'tk':['tiktok','musically','trill'],'wp':['whatsapp'],'im':['instagram'],'yt':['youtube'],'fb':['facebook'],'tg':['telegram'],'sc':['snapchat'],'gm':['gmail'],'gc':['chrome'],'tm':['termux'],'nf':['netflix'],'sp':['spotify'],'dc':['discord'],'cm':['camera'],'gl':['gallery','photos'],'cl':['calculator'],'ck':['clock'],'st':['settings'],'ph':['phone'],'ms':['messages'],'mp':['maps'],'dr':['drive'],'ps':['playstore','googleplay']};final keys=alias[code]??[code];int score(dynamic a){final n=a.name.toLowerCase().replaceAll(' ',''),p=a.packageName.toLowerCase();var s=0;for(final k in keys){if(n==k)s+=100;if(n.startsWith(k))s+=80;if(n.contains(k))s+=60;if(p.contains(k))s+=40;}if(code.length>=2&&n.isNotEmpty&&n[0]==code[0]&&n[n.length-1]==code[code.length-1])s+=30;if(code.length>=2&&n.startsWith(code[0])&&n.contains(code[1]))s+=10;return s;}final scored=allApps.map((a)=>[score(a),a]).where((e)=>(e[0]as int)>0).toList()..sort((a,b)=>(b[0]as int).compareTo(a[0]as int));if(scored.isEmpty)return[];final best=scored.first[0]as int;return scored.where((e)=>(e[0]as int)>=best-10).map((e)=>e[1]).take(12).toList();}
 Future<void> toggleLock(dynamic app)async{List<dynamic> lp=[];try{lp=await home.invokeMethod<List<dynamic>>('getLocked')??[];}catch(_){}final pkgs=lp.map((e)=>e.toString()).toList();if(pkgs.contains(app.packageName)){pkgs.remove(app.packageName);add('🔓 UNLOCKED :: ${app.name}');}else{pkgs.add(app.packageName);add('🔒 LOCKED :: ${app.name}');try{await home.invokeMethod('openAccessibility');}catch(_){}}try{await home.invokeMethod('setLocked',{'packages':pkgs});}catch(_){}}
 void choose(List<dynamic> f,String a){pending=f;pendingAction=a;add('Found ${f.length} apps, type number:');for(var i=0;i<f.length;i++)add('${i+1}. ${f[i].name}');}
 Widget infoCircle(String l,String v,double part)=>SizedBox(width:104,height:104,child:Stack(alignment:Alignment.center,children:[CustomPaint(size:const Size(104,104),painter:ArcPainter(part)),Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(l,style:const TextStyle(color:infoBlue,fontFamily:'monospace',fontSize:11)),Text(v,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:24,fontWeight:FontWeight.bold))])]));
 Future<void> showAppInfo(dynamic app)async{List<dynamic> lp=[];try{lp=await home.invokeMethod<List<dynamic>>('getLocked')??[];}catch(_){}final isL=lp.contains(app.packageName),ts=app.installedTimestamp,inst=ts==null||ts==0?DateTime.now():DateTime.fromMillisecondsSinceEpoch(ts);if(!mounted)return;showDialog(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.black,insetPadding:EdgeInsets.zero,shape:const RoundedRectangleBorder(),child:Container(width:double.infinity,height:double.infinity,color:Colors.black,padding:const EdgeInsets.fromLTRB(22,42,22,24),child:Column(children:[const Text('INFORMATION',style:TextStyle(color:infoBlue,fontFamily:'monospace',fontSize:22,letterSpacing:5)),const SizedBox(height:30),Container(width:190,height:190,decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:infoBlue,width:2)),child:app.icon==null?const Icon(Icons.apps,color:infoBlue,size:80):ClipOval(child:Padding(padding:const EdgeInsets.all(28),child:Image.memory(app.icon,fit:BoxFit.contain)))),const SizedBox(height:22),Text(app.name,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:24,fontWeight:FontWeight.bold)),const SizedBox(height:8),Text(app.packageName,style:const TextStyle(color:infoBlue,fontFamily:'monospace',fontSize:12)),const Spacer(),Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[infoCircle('VERSION','${app.versionCode}',0.72),infoCircle('YEAR','${inst.year}',0.55),infoCircle(isL?'LOCKED':'OPEN',app.isSystemApp==true?'SYS':'USR',isL?0.9:0.35)]),const SizedBox(height:24),Text('version: ${app.versionName}\ninstalled: ${inst.toString().substring(0,16)}',textAlign:TextAlign.center,style:const TextStyle(color:infoBlue,fontFamily:'monospace',height:1.6)),const SizedBox(height:18),Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[TextButton(onPressed:(){Navigator.pop(ctx);launchApp(app);},child:const Text('فتح',style:TextStyle(color:infoBlue,fontSize:18))),TextButton(onPressed:()async{Navigator.pop(ctx);await toggleLock(app);},child:Text(isL?'حل':'سد',style:const TextStyle(color:infoBlue,fontSize:18))),TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع',style:TextStyle(color:Colors.white70,fontSize:18)))])]))));}
 Future<bool> loadApps()async{try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(e){add('ERROR apps: $e');return false;}return allApps.isNotEmpty;}
-Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;if(lower=='x'){toggleX();return;}
+Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;if(lower=='x'){toggleX();return;}if(lower=='pc'){await loadApps();setState(()=>pcMode=true);keySound();return;}
 if(pending.isNotEmpty){final n=int.tryParse(text);if(n!=null&&n>=1&&n<=pending.length){final app=pending[n-1],act=pendingAction;pending=[];pendingAction='';if(act=='lock')await toggleLock(app);else if(act=='info')showAppInfo(app);else await launchApp(app);return;}pending=[];pendingAction='';}
 const exact={'k':'hsisa/','ch':'help','ms':'clear','c':'copy','kh':'khr','d':'flash','b':'sys','kt':'notes','md':'9fal list','a':'apps','h':'hal','sk':'sakat'};
 if(exact.containsKey(lower)){text=exact[lower]!;lower=text;}
 for(final p in[['f ','play go '],['s ','9fal '],['n ','note '],['sw ','comment '],['hd ','hder '],['ln ','loun '],['kf ','khat ']])if(lower.startsWith(p[0])){text=p[1]+text.substring(p[0].length);lower=text.toLowerCase();break;}
 if(lower=='hsisa/'||lower=='hsisa'){setState((){filesMode=!filesMode;openFolder=null;});keySound();if(filesMode)await loadVault();return;}
 add('ghost@hsisa:~\$ /$text');
-if(lower=='help'){addMany(['/k files, /f im open, /s wp lock','/x full code, tap screen, /x wp info','/md locked, /h unlock all, /d flash, /sk silent','/b battery, /a apps, /n note, /kt notes','/sw code, /c copy, /hd chat AI','/ms clear, /kh exit, /ln azra9, /kf kbir']);return;}
+if(lower=='help'){addMany(['/pc PC desktop, /k files, /f im open','/s wp lock, /x full code, /x wp info','/md locked, /h unlock all, /d flash, /sk silent','/b battery, /a apps, /n note, /kt notes','/sw code, /c copy, /hd chat AI','/ms clear, /kh exit, /ln azra9, /kf kbir']);return;}
 if(lower.startsWith('x ')){final code=lower.substring(2).trim();if(code.length<2){add('Usage: /x wp');return;}if(!await loadApps())return;final f=findApps(code);if(f.isEmpty){add('No app for "$code"');return;}if(f.length>1){choose(f,'info');return;}showAppInfo(f.first);return;}
 if(lower.startsWith('loun ')){final name=lower.substring(5).trim();const th={'azra9':Color(0xFF38BDF8),'akhdar':Color(0xFF22C55E),'ahmar':Color(0xFFEF4444),'banafsaji':Color(0xFFA855F7),'asfar':Color(0xFFFACC15)};final col=th[name];if(col==null)add('Themes: azra9 akhdar ahmar banafsaji asfar');else{setState((){purple=col;dim=col.withOpacity(0.75);});add('THEME :: $name');}return;}
 if(lower.startsWith('khat ')){final name=lower.substring(5).trim();setState(()=>font=name=='kbir'?16:name=='sghir'?10.5:12.5);return;}
 if(lower=='clear'){setState(()=>lines.clear());live=false;return;}
 if(lower=='copy'){if(lastGen.isEmpty)add('Nothing to copy. Use /sw first.');else{await Clipboard.setData(ClipboardData(text:lastGen));add('COPIED ✅');}return;}
-if(lower=='khr'){sessionUnlocked=false;setState((){locked=true;exitMode=true;lockMsg='ENTER EXIT CODE';reveal=0;filesMode=false;xMode=false;});xTimer?.cancel();return;}
+if(lower=='khr'){sessionUnlocked=false;setState((){locked=true;exitMode=true;lockMsg='ENTER EXIT CODE';reveal=0;filesMode=false;xMode=false;pcMode=false;});xTimer?.cancel();return;}
 if(lower=='flash'){var on=false;try{on=await home.invokeMethod<bool>('flash')??false;}catch(_){}add(on?'FLASH :: ON 🔦':'FLASH :: OFF');return;}
 if(lower=='sakat'){var s=false;try{s=await home.invokeMethod<bool>('sakat')??false;}catch(_){}add(s?'SILENT :: ON 🔇':'SILENT :: OFF 🔊');return;}
 if(lower=='sys'){var level=-1;try{level=await Battery().batteryLevel;}catch(_){}addMany(['BATTERY :: $level%','APPS :: ${allApps.length}']);return;}
@@ -111,7 +111,7 @@ if(lower.startsWith('9fal')){final code=lower.substring(4).trim();if(code.length
 if(lower.startsWith('play go')){final code=lower.substring(7).trim();if(code.isEmpty){add('Usage: /f im');return;}final f=findApps(code);add('L9IT ${f.length} :: ${f.map((a)=>a.name).join(', ')}');if(f.isEmpty){add('No app for "$code"');return;}if(f.length>1){choose(f,'open');return;}await launchApp(f.first);return;}
 final f=findApps(lower);if(f.isEmpty){add('App not found: $lower');return;}if(f.length>1){choose(f,'open');return;}await launchApp(f.first);}
 Widget chip(String l,VoidCallback fn)=>Padding(padding:const EdgeInsets.only(right:8),child:InkWell(onTap:fn,child:Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),decoration:BoxDecoration(border:Border.all(color:purple.withOpacity(0.8)),borderRadius:BorderRadius.circular(8)),child:Text(l,style:const TextStyle(color:Colors.white,fontFamily:'monospace')))));
-Widget systemResult(){final q=input.trim().toLowerCase();const cmds=['/k','/f ','/s ','/x','/x ','/md','/h','/d','/b','/a','/ch'];final cs=q.startsWith('/')?cmds.where((c)=>c.startsWith(q)).toList():<String>[];final sugg=(locked||q.isEmpty||q.startsWith('/'))?<dynamic>[]:allApps.where((a)=>a.name.toLowerCase().contains(q)).take(8).toList();return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Padding(padding:EdgeInsets.fromLTRB(12,6,12,4),child:Text('SYSTEM RESULT',style:TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:12))),SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10),children:[if(cs.isNotEmpty)for(final c in cs)chip(c.trim(),(){keySound();setState(()=>input=c);updateLive();})else if(sugg.isEmpty)...[chip('/a',()=>runCommand('a')),chip('/d',()=>runCommand('d')),chip('/b',()=>runCommand('b')),chip('/kt',()=>runCommand('kt'))]else for(final app in sugg)chip(app.name,()=>launchApp(app))]))]);}
+Widget systemResult(){final q=input.trim().toLowerCase();const cmds=['/pc','/k','/f ','/s ','/x','/x ','/md','/h','/d','/b','/a','/ch'];final cs=q.startsWith('/')?cmds.where((c)=>c.startsWith(q)).toList():<String>[];final sugg=(locked||q.isEmpty||q.startsWith('/'))?<dynamic>[]:allApps.where((a)=>a.name.toLowerCase().contains(q)).take(8).toList();return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Padding(padding:EdgeInsets.fromLTRB(12,6,12,4),child:Text('SYSTEM RESULT',style:TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:12))),SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10),children:[if(cs.isNotEmpty)for(final c in cs)chip(c.trim(),(){keySound();setState(()=>input=c);updateLive();})else if(sugg.isEmpty)...[chip('/pc',()=>runCommand('pc')),chip('/a',()=>runCommand('a')),chip('/d',()=>runCommand('d')),chip('/b',()=>runCommand('b'))]else for(final app in sugg)chip(app.name,()=>launchApp(app))]))]);}
 Widget vaultBtn(String l,VoidCallback fn)=>InkWell(onTap:fn,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),decoration:BoxDecoration(border:Border.all(color:purple),borderRadius:BorderRadius.circular(8)),child:Text(l,style:TextStyle(color:purple,fontFamily:'monospace',fontSize:12))));
 Future<String?> askText(String title,String hint)async{final ctrl=TextEditingController(text:hint);return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(backgroundColor:Colors.black,title:Text(title,style:TextStyle(color:purple,fontFamily:'monospace')),content:TextField(controller:ctrl,autofocus:true,style:const TextStyle(color:Colors.white,fontFamily:'monospace'),decoration:InputDecoration(hintText:hint,hintStyle:const TextStyle(color:Colors.white38))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع')),TextButton(onPressed:()=>Navigator.pop(ctx,ctrl.text.trim()),child:const Text('OK'))]));}
 Future<void> addMedia(bool video)async{if(openFolder==null||vault==null)return;final picker=ImagePicker();final f=video?await picker.pickVideo(source:ImageSource.gallery):await picker.pickImage(source:ImageSource.gallery);if(f==null)return;final ext=f.path.split('.').last;await File(f.path).copy('${vault!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.$ext');await loadVault();}
@@ -133,11 +133,38 @@ Widget keyboard(){const letters=[['q','w','e','r','t','y','u','i','o','p'],['a',
 Widget lockScreen(){final hour=now.hour.toString().padLeft(2,'0'),min=now.minute.toString().padLeft(2,'0');const months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'],days=['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'];return Container(color:Colors.black,child:Stack(children:[Center(child:Opacity(opacity:0.35,child:movingMap(330))),Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Text('$hour:$min',style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:58,fontWeight:FontWeight.bold,letterSpacing:3)),const SizedBox(height:6),Text('${days[now.weekday-1]} ${now.day} ${months[now.month-1]}',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:14,letterSpacing:3)),const SizedBox(height:34),Text(lockMsg,textAlign:TextAlign.center,style:TextStyle(color:lockMsg.startsWith('ACCESS DENIED')?Colors.redAccent:purple,fontFamily:'monospace',fontSize:13,letterSpacing:2)),const SizedBox(height:14),Text(input.isEmpty?'· · · · · · ·':'•'*input.length,style:const TextStyle(color:Colors.white,fontSize:24,letterSpacing:6))]))]));}
 Widget clockCircle(double s){const days=['MON','TUE','WED','THU','FRI','SAT','SUN'];return SizedBox(width:s,height:s,child:Stack(alignment:Alignment.center,children:[CustomPaint(size:Size(s,s),painter:ClockPainter(now,purple)),Column(mainAxisSize:MainAxisSize.min,children:[Text(days[now.weekday-1],style:TextStyle(color:purple,fontFamily:'monospace',fontSize:11,letterSpacing:2)),Text('${now.hour.toString().padLeft(2,'0')}:${now.minute.toString().padLeft(2,'0')}',style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:26,fontWeight:FontWeight.bold)),Text('${now.second.toString().padLeft(2,'0')}  ${now.day}',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:12))])]));}
 Widget welcome(){final h=now.hour,greet=h<12?'Good morning':h<18?'Good afternoon':'Good evening';Widget ct(String t,double s,Color c,{bool bold=false,double spacing=0})=>SizedBox(width:double.infinity,child:Text(t,textAlign:TextAlign.center,textDirection:TextDirection.ltr,style:TextStyle(color:c,fontFamily:'monospace',fontSize:s,fontWeight:bold?FontWeight.bold:FontWeight.normal,letterSpacing:spacing)));return Container(width:double.infinity,color:Colors.black,padding:const EdgeInsets.fromLTRB(8,10,8,4),child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,children:[Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[if(reveal>=1)clockCircle(165),if(reveal>=3)movingMap(165)]),if(reveal>=4)...[const SizedBox(height:4),ct(greet,18,Colors.white),ct('HSISA',26,purple,bold:true,spacing:6)],if(reveal>=5)...[const SizedBox(height:6),Row(mainAxisAlignment:MainAxisAlignment.center,children:[for(var i=0;i<5;i++)...[if(i>0)const SizedBox(width:34),Icon([Icons.signal_cellular_alt,Icons.wifi,Icons.bluetooth,Icons.battery_full,Icons.lock][i],color:purple,size:20)]])]])));}
-Widget introScreen(){if(introPhase==3)return TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:900),builder:(c,t,_)=>CustomPaint(size:Size.infinite,painter:ShatterPainter(t)));if(introPhase==2)return Container(color:Colors.black,alignment:Alignment.center,child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,children:[Text(wGrey,style:const TextStyle(color:Colors.grey,fontFamily:'monospace',fontSize:24)),const SizedBox(height:10),Text(wGreen,style:const TextStyle(color:green,fontFamily:'monospace',fontSize:20))])));return codeLines(introLines,(i)=>i%3==0?Colors.white:i%3==1?purple:green);}
-void onBack(){if(xMode){toggleX();return;}if(filesMode){if(openFolder!=null){setState(()=>openFolder=null);loadVault();}else setState(()=>filesMode=false);return;}}
+Widget pcIcon(IconData icon,String label,VoidCallback fn)=>InkWell(onTap:(){keySound();fn();},child:SizedBox(width:78,child:Column(mainAxisSize:MainAxisSize.min,children:[Container(width:54,height:54,decoration:BoxDecoration(color:Colors.white.withOpacity(0.10),border:Border.all(color:purple.withOpacity(0.7)),borderRadius:BorderRadius.circular(12)),child:Icon(icon,color:Colors.white,size:30)),const SizedBox(height:5),Text(label,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:11))])));
+void pcApps(){showDialog(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.black,insetPadding:const EdgeInsets.all(14),child:Container(decoration:BoxDecoration(border:Border.all(color:purple),borderRadius:BorderRadius.circular(14)),padding:const EdgeInsets.all(14),child:Column(mainAxisSize:MainAxisSize.min,children:[Row(children:[Text('Applications (${allApps.length})',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:16)),const Spacer(),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white))]),Flexible(child:GridView.builder(shrinkWrap:true,gridDelegate:const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:4,mainAxisSpacing:14,crossAxisSpacing:8),itemCount:allApps.length,itemBuilder:(c,i){final app=allApps[i];return InkWell(onTap:(){Navigator.pop(ctx);launchApp(app);},child:Column(mainAxisSize:MainAxisSize.min,children:[app.icon==null?const Icon(Icons.apps,color:Colors.white,size:40):Image.memory(app.icon,width:42,height:42),const SizedBox(height:4),Text(app.name,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:10))]));}))]))));}
+Widget pcScreen(){final hour=now.hour.toString().padLeft(2,'0'),min=now.minute.toString().padLeft(2,'0');return Scaffold(backgroundColor:Colors.black,body:Container(decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xFF12002E),Color(0xFF001B3A),Colors.black])),child:Column(children:[
+Container(height:34,color:Colors.black.withOpacity(0.65),padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[Text('HSISA OS',style:TextStyle(color:purple,fontFamily:'monospace',fontWeight:FontWeight.bold)),const Spacer(),const Icon(Icons.wifi,color:Colors.white,size:17),const SizedBox(width:12),const Icon(Icons.battery_full,color:Colors.white,size:19),const SizedBox(width:12),Text('$hour:$min',style:const TextStyle(color:Colors.white,fontFamily:'monospace'))])),
+Expanded(child:Stack(children:[
+Center(child:Opacity(opacity:0.55,child:movingMap(270))),
+Positioned(left:14,top:16,right:14,child:Wrap(spacing:10,runSpacing:18,children:[
+pcIcon(Icons.terminal,'Terminal',()=>setState(()=>pcMode=false)),
+pcIcon(Icons.folder,'Files',(){setState((){pcMode=false;filesMode=true;openFolder=null;});loadVault();}),
+pcIcon(Icons.apps,'Apps',pcApps),
+pcIcon(Icons.code,'Matrix',(){setState(()=>pcMode=false);toggleX();}),
+pcIcon(Icons.flashlight_on,'Flash',()=>runCommand('d')),
+pcIcon(Icons.volume_off,'Silent',()=>runCommand('sk')),
+pcIcon(Icons.battery_full,'System',(){setState(()=>pcMode=false);runCommand('b');}),
+pcIcon(Icons.lock,'Lock',(){setState(()=>pcMode=false);runCommand('kh');}),
+])),
+])),
+Container(height:62,color:Colors.black.withOpacity(0.78),padding:const EdgeInsets.symmetric(horizontal:14),child:Row(children:[
+InkWell(onTap:pcApps,child:Container(width:44,height:44,decoration:BoxDecoration(color:purple,borderRadius:BorderRadius.circular(10)),child:const Icon(Icons.grid_view,color:Colors.white))),
+const SizedBox(width:16),
+IconButton(onPressed:()=>setState(()=>pcMode=false),icon:const Icon(Icons.terminal,color:Colors.white)),
+IconButton(onPressed:(){setState((){pcMode=false;filesMode=true;});loadVault();},icon:const Icon(Icons.folder,color:Colors.white)),
+const Spacer(),
+Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[Text('$hour:$min',style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontWeight:FontWeight.bold)),Text('${now.day}/${now.month}/${now.year}',style:const TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:11))]),
+])),
+])));}
+Widget introScreen(){if(introPhase==3)return TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:900),builder:(c,t,_)=>CustomPaint(size:Size.infinite,painter:ShatterPainter(t)));if(introPhase==2)return Container(color:Colors.black,alignment:Alignment.center,child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,children:[Text(wGrey,style:const TextStyle(color:Colors.grey,fontFamily:'monospace',fontSize:24)),const SizedBox(height:10),Text(wGreen,style:const TextStyle(color:green,fontFamily:'monospace',fontSize:20))])));return AnimatedBuilder(animation:globeAnim,builder:(c,_)=>CustomPaint(size:Size.infinite,painter:MatrixPainter(globeAnim.value)));}
+void onBack(){if(pcMode){setState(()=>pcMode=false);return;}if(xMode){toggleX();return;}if(filesMode){if(openFolder!=null){setState(()=>openFolder=null);loadVault();}else setState(()=>filesMode=false);return;}}
 @override Widget build(BuildContext c){
 Widget page;
-if(xMode){page=Scaffold(backgroundColor:Colors.black,body:Column(children:[Expanded(child:GestureDetector(onTap:()=>setState(()=>xKeyboard=!xKeyboard),child:fullLines(xLines,green,9))),if(xKeyboard)...[Container(width:double.infinity,color:Colors.black,padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text('ghost@hsisa:~\$ $input▌',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:15))),Row(children:[Expanded(child:keyboard()),SizedBox(width:64,height:214,child:InkWell(onTap:(){keySound();submit();},child:Container(alignment:Alignment.center,color:purple.withOpacity(0.25),child:Text('⏎',style:TextStyle(color:purple,fontSize:26)))))])]]));}
+if(pcMode){page=pcScreen();}
+else if(xMode){page=Scaffold(backgroundColor:Colors.black,body:Column(children:[Expanded(child:GestureDetector(onTap:()=>setState(()=>xKeyboard=!xKeyboard),child:fullLines(xLines,green,9))),if(xKeyboard)...[Container(width:double.infinity,color:Colors.black,padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text('ghost@hsisa:~\$ $input▌',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:15))),Row(children:[Expanded(child:keyboard()),SizedBox(width:64,height:214,child:InkWell(onTap:(){keySound();submit();},child:Container(alignment:Alignment.center,color:purple.withOpacity(0.25),child:Text('⏎',style:TextStyle(color:purple,fontSize:26)))))])]]));}
 else{page=Scaffold(backgroundColor:Colors.black,body:Column(children:[Expanded(child:showIntro?introScreen():locked?lockScreen():filesMode?filesScreen():Column(children:[if(!launchMode)welcome(),if(!launchMode)const SizedBox(height:8),Expanded(child:Directionality(textDirection:TextDirection.ltr,child:ListView.builder(controller:scroll,padding:const EdgeInsets.symmetric(horizontal:12),itemCount:lines.length,itemBuilder:(c,i){final l=lines[i],isP=l.startsWith('ghost@hsisa'),isE=l.contains('ERROR')||l.contains('not found')||l.contains('No app')||l.contains('DENIED');return Text(l.isEmpty?' ':l,textDirection:TextDirection.ltr,style:TextStyle(color:isE?Colors.redAccent:isP?purple:Colors.white,fontFamily:'monospace',fontSize:font,height:1.35));})))])),
 if(!showIntro&&!locked&&!filesMode)systemResult(),
 if(!showIntro)Container(width:double.infinity,color:Colors.black,padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text(locked?'':'ghost@hsisa:~\$ $input▌',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:15))),
@@ -149,30 +176,135 @@ const continents=<List<List<double>>>[
 [[-17,15],[-16,21],[-13,28],[-9,31],[-6,35],[3,37],[10,37],[11,34],[20,32],[25,32],[30,31],[32,31],[34,28],[35,24],[37,22],[39,20],[41,16],[43,12],[48,11],[51,12],[48,5],[42,-2],[40,-8],[40,-15],[36,-20],[33,-26],[28,-33],[20,-35],[17,-32],[15,-27],[12,-18],[13,-12],[9,-1],[9,4],[4,6],[-2,5],[-8,4],[-13,8]],
 [[-9,43],[-9,37],[-2,37],[0,39],[3,42],[7,44],[10,44],[12,42],[15,40],[16,38],[18,40],[19,42],[23,36],[24,38],[23,40],[26,41],[28,41],[30,46],[28,45],[32,46],[38,47],[40,50],[48,52],[55,51],[60,55],[68,55],[75,50],[85,50],[95,50],[105,52],[115,53],[122,53],[130,48],[135,45],[140,40],[142,35],[129,33],[122,31],[120,25],[108,15],[105,8],[103,2],[100,7],[98,16],[92,21],[89,22],[80,13],[77,8],[72,20],[66,25],[57,27],[52,29],[50,24],[55,24],[59,22],[55,17],[45,12],[43,12],[39,20],[35,28],[36,36],[30,36],[27,37],[22,37],[19,42],[12,44],[3,43],[-2,44],[-2,48],[-5,48],[-2,50],[0,51],[5,53],[8,54],[8,57],[5,58],[5,60],[10,65],[18,69],[25,71],[35,68],[45,68],[60,69],[75,72],[90,75],[105,77],[120,73],[135,72],[150,70],[165,69],[178,66],[170,60],[160,55],[150,50],[142,45]],
 [[113,-22],[114,-28],[115,-34],[118,-35],[124,-33],[130,-32],[134,-33],[136,-35],[138,-35],[140,-38],[145,-38],[150,-37],[153,-32],[153,-27],[151,-24],[149,-20],[146,-19],[143,-15],[142,-11],[142,-14],[141,-17],[136,-15],[136,-12],[132,-11],[130,-12],[126,-14],[122,-17],[118,-20]]];
+class MatrixPainter extends CustomPainter{final double t;MatrixPainter(this.t);
+static const skull=[
+'        ############        ',
+'     ##################     ',
+'   ######################   ',
+'  ########################  ',
+' ########################## ',
+' ########################## ',
+' #########  ####  ######### ',
+' ########    ##    ######## ',
+' ########    ##    ######## ',
+' #########  ####  ######### ',
+'  ########################  ',
+'  ##########    ##########  ',
+'   ######### ## #########   ',
+'    ####################    ',
+'     ##################     ',
+'      ## ## ## ## ##      ',
+'      ## ## ## ## ##      ',
+'       ############       '];
+@override void paint(Canvas canvas,Size size){
+canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
+const chars='01アイウエオカキクケコサシスセソ0123456789ABCDEFXYZ';
+const cell=14.0;
+final cols=(size.width/cell).ceil(),rows=(size.height/cell).ceil();
+final frame=(t*240).floor();
+void drawChar(String ch,double x,double y,Color color,double fontSize){
+final tp=TextPainter(text:TextSpan(text:ch,style:TextStyle(color:color,fontFamily:'monospace',fontSize:fontSize,fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout();
+tp.paint(canvas,Offset(x,y));}
+for(var col=0;col<cols;col++){
+final speed=2+(col*7)%5;
+final head=((frame*speed~/3)+(col*37))%(rows+24)-12;
+for(var trail=0;trail<18;trail++){
+final row=head-trail;
+if(row<0||row>=rows)continue;
+final hash=(col*131+row*17+frame~/2*7)%chars.length;
+final alpha=(1-trail/18).clamp(0.0,1.0);
+final color=trail==0?Colors.white:Color(0xFF00FF41).withOpacity(alpha*0.85);
+drawChar(chars[hash],col*cell,row*cell,color,12);}}
+final skullW=skull.first.length,skullH=skull.length;
+final cellS=min(size.width*0.86/skullW,size.height*0.52/skullH);
+final startX=(size.width-skullW*cellS)/2,startY=(size.height-skullH*cellS)/2;
+canvas.drawCircle(Offset(size.width/2,size.height/2),skullW*cellS*0.62,Paint()..color=const Color(0xFF00FF41).withOpacity(0.10)..maskFilter=const MaskFilter.blur(BlurStyle.normal,36));
+for(var r=0;r<skullH;r++){
+for(var cix=0;cix<skullW;cix++){
+if(skull[r][cix]!='#')continue;
+final hash=(cix*31+r*57+frame~/3)%2;
+final flicker=((cix+r+frame~/6)%11==0)?Colors.white:const Color(0xFF7CFF8A);
+drawChar(hash==0?'0':'1',startX+cix*cellS,startY+r*cellS,flicker,cellS*0.95);}}
+}
+@override bool shouldRepaint(MatrixPainter o)=>o.t!=t;}
 class ClockPainter extends CustomPainter{final DateTime now;final Color color;ClockPainter(this.now,this.color);
 @override void paint(Canvas canvas,Size size){final c=Offset(size.width/2,size.height/2),r=size.width/2;canvas.drawCircle(c,r,Paint()..color=color..style=PaintingStyle.stroke..strokeWidth=1.5);canvas.drawCircle(c,r*0.78,Paint()..color=color.withOpacity(0.35)..style=PaintingStyle.stroke);for(var i=0;i<60;i++){final a=i*pi/30,big=i%5==0;canvas.drawLine(c+Offset(cos(a)*r*(big?0.84:0.9),sin(a)*r*(big?0.84:0.9)),c+Offset(cos(a)*r*0.97,sin(a)*r*0.97),Paint()..color=big?Colors.white:color..strokeWidth=big?2:1);}final sec=now.second/60*2*pi-pi/2;canvas.drawLine(c,c+Offset(cos(sec)*r*0.72,sin(sec)*r*0.72),Paint()..color=color..strokeWidth=2);canvas.drawCircle(c,3,Paint()..color=color);}
 @override bool shouldRepaint(ClockPainter o)=>o.now!=now;}
 class RadarPainter extends CustomPainter{final double t;RadarPainter(this.t);
+static const cities=[
+[-7.6,33.6],[2.3,48.8],[0.0,51.5],[-74.0,40.7],[-118.2,34.0],[-87.6,41.8],
+[-46.6,-23.5],[-58.4,-34.6],[3.4,6.5],[31.2,30.0],[28.0,-26.2],[55.3,25.2],
+[72.8,19.0],[77.2,28.6],[103.8,1.3],[116.4,39.9],[139.7,35.7],[151.2,-33.8],
+[37.6,55.7],[44.8,41.7],[-99.1,19.4],[-43.2,-22.9],[18.4,-33.9],[67.0,24.8]];
+static const links=[[0,1],[0,9],[1,2],[1,18],[2,3],[3,4],[3,5],[3,20],[4,16],
+[5,21],[21,7],[6,7],[0,8],[8,22],[9,11],[11,12],[12,13],[13,14],[14,15],
+[15,16],[14,17],[1,9],[9,10],[10,22],[11,23],[23,12],[0,3],[1,11],[16,17]];
+static bool inside(double lon,double lat,List<List<double>> poly){
+var result=false;
+for(var i=0,j=poly.length-1;i<poly.length;j=i++){
+final xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];
+if(((yi>lat)!=(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))result=!result;}
+return result;}
+static final lights=_makeLights();
+static List<List<double>> _makeLights(){
+final rnd=Random(7);final out=<List<double>>[];
+while(out.length<650){
+final lon=-180+rnd.nextDouble()*360;
+final lat=-55+rnd.nextDouble()*130;
+for(final poly in continents){
+if(inside(lon,lat,poly)){out.add([lon,lat,rnd.nextDouble()]);break;}}}
+return out;}
 @override void paint(Canvas canvas,Size size){
 final c=Offset(size.width/2,size.height/2),r=size.width/2;
-const purple=Color(0xFFA855F7);
-canvas.drawCircle(c,r*1.04,Paint()..color=purple.withOpacity(0.18)..maskFilter=const MaskFilter.blur(BlurStyle.normal,12));
-canvas.drawCircle(c,r,Paint()..shader=RadialGradient(center:const Alignment(-0.45,-0.45),radius:1.15,colors:[const Color(0xFF3B1470),const Color(0xFF1B0738),Colors.black],stops:const[0.0,0.55,1.0]).createShader(Rect.fromCircle(center:c,radius:r)));
+const blue=Color(0xFF38BDF8),gold=Color(0xFFFFC46B);
+final starRnd=Random(3);
+for(var i=0;i<45;i++){
+final a=starRnd.nextDouble()*2*pi,d=r*(1.08+starRnd.nextDouble()*0.25);
+canvas.drawCircle(c+Offset(cos(a)*d,sin(a)*d),starRnd.nextDouble()*1.4,Paint()..color=Colors.white.withOpacity(0.25+starRnd.nextDouble()*0.6));}
+canvas.drawCircle(c,r*1.05,Paint()..color=blue.withOpacity(0.28)..maskFilter=const MaskFilter.blur(BlurStyle.normal,16));
+canvas.drawCircle(c,r,Paint()..shader=RadialGradient(center:const Alignment(-0.45,-0.55),radius:1.2,colors:[const Color(0xFF0B3D91),const Color(0xFF062A5E),const Color(0xFF020B1F)],stops:const[0.0,0.55,1.0]).createShader(Rect.fromCircle(center:c,radius:r)));
 canvas.save();
 canvas.clipPath(Path()..addOval(Rect.fromCircle(center:c,radius:r)));
 final lon0=t*360;
 double diff(double lon){var d=(lon-lon0)%360;if(d>180)d-=360;if(d<-180)d+=360;return d;}
 Offset proj(double lon,double lat){final d=diff(lon);return Offset(c.dx+sin(d*pi/180)*cos(lat*pi/180)*r,c.dy-sin(lat*pi/180)*r);}
-final grid=Paint()..color=purple.withOpacity(0.28)..style=PaintingStyle.stroke..strokeWidth=0.7;
-for(var i=0;i<12;i++){final lon=i*30.0;final path=Path();var started=false;for(var lat=-90.0;lat<=90;lat+=5){if(diff(lon).abs()>=90){started=false;continue;}final o=proj(lon,lat);if(!started){path.moveTo(o.dx,o.dy);started=true;}else path.lineTo(o.dx,o.dy);}canvas.drawPath(path,grid);}
-for(final lat in[-60.0,-30.0,0.0,30.0,60.0]){final path=Path();var started=false;for(var lon=-180.0;lon<=180;lon+=5){if(diff(lon).abs()>=90){started=false;continue;}final o=proj(lon,lat);if(!started){path.moveTo(o.dx,o.dy);started=true;}else path.lineTo(o.dx,o.dy);}canvas.drawPath(path,grid);}
-for(final poly in continents){final path=Path();var started=false;var depth=0.0;var count=0;for(final pt in poly){final d=diff(pt[0]);if(d.abs()>=90){started=false;continue;}depth+=cos(d*pi/180);count++;final o=proj(pt[0],pt[1]);if(!started){path.moveTo(o.dx,o.dy);started=true;}else path.lineTo(o.dx,o.dy);}final light=count==0?0.3:(depth/count).clamp(0.15,1.0);canvas.drawPath(path,Paint()..color=purple.withOpacity(0.25+0.55*light)..style=PaintingStyle.fill);canvas.drawPath(path,Paint()..color=purple.withOpacity(0.35+0.65*light)..style=PaintingStyle.stroke..strokeWidth=1.2);}
-canvas.drawCircle(c,r,Paint()..shader=RadialGradient(center:const Alignment(-0.5,-0.5),radius:1.1,colors:[Colors.white.withOpacity(0.22),Colors.transparent,Colors.black.withOpacity(0.75)],stops:const[0.0,0.45,1.0]).createShader(Rect.fromCircle(center:c,radius:r)));
-final sweep=t*2*pi*3;
-canvas.drawCircle(c,r,Paint()..shader=SweepGradient(colors:[Colors.transparent,purple.withOpacity(0.30)],stops:const[0.78,1.0],transform:GradientRotation(sweep-pi/2)).createShader(Rect.fromCircle(center:c,radius:r)));
-canvas.drawLine(c,c+Offset(cos(sweep)*r,sin(sweep)*r),Paint()..color=purple..strokeWidth=2);
+bool vis(double lon)=>diff(lon).abs()<88;
+for(final poly in continents){
+final path=Path();var started=false;var depth=0.0;var count=0;
+for(final pt in poly){
+final d=diff(pt[0]);
+if(d.abs()>=90){started=false;continue;}
+depth+=cos(d*pi/180);count++;
+final o=proj(pt[0],pt[1]);
+if(!started){path.moveTo(o.dx,o.dy);started=true;}else path.lineTo(o.dx,o.dy);}
+final light=count==0?0.3:(depth/count).clamp(0.15,1.0);
+canvas.drawPath(path,Paint()..color=const Color(0xFF0A1E3A).withOpacity(0.55+0.4*light)..style=PaintingStyle.fill);
+canvas.drawPath(path,Paint()..color=gold.withOpacity(0.35+0.6*light)..style=PaintingStyle.stroke..strokeWidth=1.1);}
+for(final p in lights){
+if(!vis(p[0]))continue;
+final o=proj(p[0],p[1]);
+final depth=cos(diff(p[0])*pi/180).clamp(0.0,1.0);
+final twinkle=0.55+0.45*sin(t*2*pi*4+p[2]*20);
+canvas.drawCircle(o,0.7+p[2]*1.3,Paint()..color=gold.withOpacity((0.25+0.75*depth)*twinkle));}
+for(final link in links){
+final a=cities[link[0]],b=cities[link[1]];
+if(!vis(a[0])||!vis(b[0]))continue;
+final pa=proj(a[0],a[1]),pb=proj(b[0],b[1]);
+final mid=Offset((pa.dx+pb.dx)/2,(pa.dy+pb.dy)/2);
+final ctrl=c+(mid-c)*1.22;
+final path=Path()..moveTo(pa.dx,pa.dy)..quadraticBezierTo(ctrl.dx,ctrl.dy,pb.dx,pb.dy);
+canvas.drawPath(path,Paint()..color=blue.withOpacity(0.55)..style=PaintingStyle.stroke..strokeWidth=0.9);}
+for(var i=0;i<cities.length;i++){
+final city=cities[i];
+if(!vis(city[0]))continue;
+final o=proj(city[0],city[1]);
+final pulse=0.7+0.3*sin(t*2*pi*6+i);
+canvas.drawCircle(o,4.5*pulse,Paint()..color=blue.withOpacity(0.35)..maskFilter=const MaskFilter.blur(BlurStyle.normal,4));
+canvas.drawCircle(o,1.8,Paint()..color=Colors.white);}
+canvas.drawCircle(c,r,Paint()..shader=RadialGradient(center:const Alignment(-0.5,-0.6),radius:1.1,colors:[Colors.white.withOpacity(0.20),Colors.transparent,Colors.black.withOpacity(0.72)],stops:const[0.0,0.45,1.0]).createShader(Rect.fromCircle(center:c,radius:r)));
 canvas.restore();
-canvas.drawCircle(c,r,Paint()..color=purple..style=PaintingStyle.stroke..strokeWidth=1.5);}
+canvas.drawCircle(c,r,Paint()..color=blue.withOpacity(0.9)..style=PaintingStyle.stroke..strokeWidth=1.6);
+canvas.drawCircle(c,r*1.035,Paint()..color=blue.withOpacity(0.35)..style=PaintingStyle.stroke..strokeWidth=0.8);}
 @override bool shouldRepaint(RadarPainter o)=>o.t!=t;}
 class ArcPainter extends CustomPainter{final double part;ArcPainter(this.part);
 @override void paint(Canvas canvas,Size size){final rect=Rect.fromLTWH(4,4,size.width-8,size.height-8);canvas.drawArc(rect,0,2*pi,false,Paint()..color=const Color(0xFF29B6F6).withOpacity(0.2)..style=PaintingStyle.stroke..strokeWidth=5);canvas.drawArc(rect,-pi/2,2*pi*part,false,Paint()..color=const Color(0xFF29B6F6)..style=PaintingStyle.stroke..strokeWidth=5..strokeCap=StrokeCap.round);}
