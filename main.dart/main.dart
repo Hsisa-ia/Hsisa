@@ -752,7 +752,10 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   }
 
   Future<void> launchApp(dynamic app) async {
-    if (busy) return;
+    if (busy) {
+      add('BUSY :: tsanna chwiya');
+      return;
+    }
     keySound();
     removeLive();
     setState(() {
@@ -779,9 +782,17 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     var opened = false;
     try {
       opened = await home.invokeMethod<bool>('launch', {'package': app.packageName}) ?? false;
-    } catch (_) {}
+    } catch (e) {
+      add('LAUNCH ERROR :: $e');
+    }
     if (!opened) {
-      try { await InstalledApps.startApp(app.packageName); } catch (e) { add('ERROR: $e'); }
+      add('MA T7ALCH :: ${app.name} (${app.packageName})');
+      try {
+        await InstalledApps.startApp(app.packageName);
+        add('T7AL B TARI9A 2 :: ${app.name}');
+      } catch (e) {
+        add('ERROR: $e');
+      }
     } else {
       add('OPENED :: ${app.name}');
     }
@@ -1231,6 +1242,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       final code = lower.substring(7).trim();
       if (code.length < 2) { add('Usage: /f im'); return; }
       final found = findApps(code);
+      add('L9IT ${found.length} :: ${found.map((a) => a.name).join(', ')}');
       if (found.isEmpty) { add('No app for "$code"'); return; }
       if (found.length > 1) { choose(found, 'open'); return; }
       await launchApp(found.first);
@@ -1484,9 +1496,10 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   }
 
   Widget codeLines(List<String> src, Color Function(int) colorOf) {
+    final w = MediaQuery.of(context).size.width;
     final shown = src.length > 48 ? src.sublist(src.length - 48) : src;
     return Container(
-      width: double.infinity,
+      width: w,
       height: double.infinity,
       color: Colors.black,
       alignment: Alignment.bottomLeft,
@@ -1496,7 +1509,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
         children: [
           for (var i = 0; i < shown.length; i++)
             SizedBox(
-              width: double.infinity,
+              width: w,
               child: FittedBox(
                 fit: BoxFit.fitWidth,
                 alignment: Alignment.centerLeft,
@@ -1641,37 +1654,49 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   }
 
   Widget welcome() {
+    final w = MediaQuery.of(context).size.width;
     return SizedBox(
-      width: double.infinity,
+      width: w,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('$wGrey${wGreen.isEmpty ? '▌' : ''}',
-              maxLines: 1,
-              softWrap: false,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: Color(0xFF9CA3AF), fontFamily: 'monospace', fontSize: 21)),
+          SizedBox(
+            width: w,
+            child: Text('$wGrey${wGreen.isEmpty ? '▌' : ''}',
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: Color(0xFF9CA3AF), fontFamily: 'monospace', fontSize: 21)),
+          ),
           const SizedBox(height: 14),
-          Text(wGreen.isEmpty ? ' ' : '$wGreen▌',
-              maxLines: 1,
-              softWrap: false,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 19)),
+          SizedBox(
+            width: w,
+            child: Text(wGreen.isEmpty ? ' ' : '$wGreen▌',
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 19)),
+          ),
         ],
       ),
     );
   }
 
   Widget introScreen() {
+    final size = MediaQuery.of(context).size;
     if (introPhase == 0) {
-      return codeLines(introLines, (_) => Colors.redAccent);
+      return SizedBox(
+        width: size.width,
+        height: size.height,
+        child: codeLines(introLines, (_) => Colors.redAccent),
+      );
     }
     if (introPhase == 2) {
       return Container(
         color: Colors.black,
-        width: double.infinity,
-        height: double.infinity,
+        width: size.width,
+        height: size.height,
         alignment: Alignment.center,
         child: welcome(),
       );
@@ -1683,8 +1708,8 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       builder: (context, t, child) {
         return Container(
           color: Colors.black,
-          width: double.infinity,
-          height: double.infinity,
+          width: size.width,
+          height: size.height,
           child: Stack(children: [
             Positioned.fill(
               child: Transform.translate(
@@ -1899,56 +1924,66 @@ class RadarPainter extends CustomPainter {
   RadarPainter(this.t);
 
   static const blue = Color(0xFF29B6F6);
+  static const bright = Color(0xFF7DD3FC);
 
+  // Offset(lon, lat)
   static const continents = <List<Offset>>[
-    [Offset(0.03,0.34),Offset(0.06,0.27),Offset(0.10,0.22),Offset(0.14,0.20),Offset(0.18,0.16),Offset(0.23,0.15),Offset(0.27,0.18),Offset(0.28,0.23),Offset(0.25,0.27),Offset(0.26,0.31),Offset(0.23,0.34),Offset(0.20,0.39),Offset(0.17,0.42),Offset(0.15,0.46),Offset(0.13,0.43),Offset(0.10,0.41),Offset(0.06,0.39),Offset(0.04,0.37)],
-    [Offset(0.28,0.16),Offset(0.32,0.13),Offset(0.34,0.17),Offset(0.31,0.22),Offset(0.28,0.20)],
-    [Offset(0.19,0.47),Offset(0.23,0.45),Offset(0.27,0.47),Offset(0.30,0.52),Offset(0.29,0.58),Offset(0.27,0.66),Offset(0.25,0.75),Offset(0.23,0.80),Offset(0.22,0.72),Offset(0.21,0.62),Offset(0.19,0.55),Offset(0.18,0.50)],
-    [Offset(0.43,0.28),Offset(0.45,0.23),Offset(0.48,0.20),Offset(0.51,0.18),Offset(0.54,0.20),Offset(0.55,0.24),Offset(0.53,0.28),Offset(0.55,0.31),Offset(0.52,0.34),Offset(0.49,0.33),Offset(0.47,0.35),Offset(0.45,0.32),Offset(0.43,0.31)],
-    [Offset(0.44,0.37),Offset(0.48,0.35),Offset(0.53,0.35),Offset(0.57,0.38),Offset(0.59,0.43),Offset(0.57,0.50),Offset(0.56,0.58),Offset(0.54,0.66),Offset(0.52,0.71),Offset(0.50,0.65),Offset(0.48,0.57),Offset(0.46,0.50),Offset(0.44,0.44),Offset(0.43,0.40)],
-    [Offset(0.58,0.62),Offset(0.60,0.64),Offset(0.59,0.70),Offset(0.57,0.67)],
-    [Offset(0.55,0.27),Offset(0.58,0.21),Offset(0.64,0.16),Offset(0.72,0.13),Offset(0.80,0.13),Offset(0.87,0.16),Offset(0.90,0.21),Offset(0.88,0.27),Offset(0.84,0.30),Offset(0.85,0.35),Offset(0.81,0.38),Offset(0.78,0.44),Offset(0.75,0.50),Offset(0.73,0.44),Offset(0.70,0.47),Offset(0.68,0.40),Offset(0.64,0.42),Offset(0.62,0.47),Offset(0.60,0.40),Offset(0.57,0.36),Offset(0.58,0.31),Offset(0.55,0.30)],
-    [Offset(0.72,0.52),Offset(0.76,0.51),Offset(0.79,0.55),Offset(0.76,0.58),Offset(0.72,0.56)],
-    [Offset(0.79,0.60),Offset(0.84,0.58),Offset(0.89,0.60),Offset(0.91,0.65),Offset(0.88,0.70),Offset(0.83,0.71),Offset(0.79,0.68),Offset(0.78,0.64)],
-    [Offset(0.92,0.74),Offset(0.94,0.76),Offset(0.92,0.79),Offset(0.91,0.76)],
+    [Offset(-168,66),Offset(-155,71),Offset(-140,70),Offset(-125,70),Offset(-110,68),Offset(-95,69),Offset(-85,66),Offset(-80,62),Offset(-78,58),Offset(-82,55),Offset(-85,50),Offset(-80,45),Offset(-70,44),Offset(-66,45),Offset(-70,42),Offset(-74,39),Offset(-76,35),Offset(-80,32),Offset(-81,26),Offset(-84,30),Offset(-89,30),Offset(-94,29),Offset(-97,26),Offset(-97,22),Offset(-94,18),Offset(-90,21),Offset(-87,21),Offset(-88,16),Offset(-83,9),Offset(-79,9),Offset(-83,15),Offset(-90,14),Offset(-95,16),Offset(-102,18),Offset(-105,20),Offset(-110,24),Offset(-114,29),Offset(-117,33),Offset(-122,37),Offset(-124,42),Offset(-124,47),Offset(-130,54),Offset(-145,60),Offset(-155,58),Offset(-162,60)],
+    [Offset(-58,64),Offset(-45,60),Offset(-32,68),Offset(-22,70),Offset(-25,76),Offset(-35,80),Offset(-50,80),Offset(-58,76)],
+    [Offset(-79,9),Offset(-72,12),Offset(-64,10),Offset(-52,5),Offset(-44,-3),Offset(-35,-8),Offset(-39,-13),Offset(-40,-21),Offset(-48,-26),Offset(-52,-33),Offset(-58,-39),Offset(-65,-41),Offset(-65,-45),Offset(-67,-50),Offset(-68,-55),Offset(-71,-54),Offset(-73,-46),Offset(-73,-37),Offset(-71,-30),Offset(-70,-20),Offset(-70,-18),Offset(-75,-15),Offset(-77,-12),Offset(-80,-5),Offset(-80,1),Offset(-77,4)],
+    [Offset(-10,36),Offset(-9,43),Offset(-2,48),Offset(0,46),Offset(-5,48),Offset(-1,50),Offset(3,52),Offset(8,54),Offset(8,57),Offset(12,56),Offset(18,56),Offset(21,60),Offset(25,60),Offset(23,65),Offset(25,71),Offset(32,70),Offset(40,67),Offset(45,68),Offset(55,68),Offset(68,69),Offset(80,73),Offset(95,76),Offset(110,74),Offset(125,72),Offset(140,72),Offset(155,70),Offset(170,66),Offset(178,65),Offset(170,60),Offset(162,58),Offset(156,51),Offset(142,50),Offset(141,45),Offset(135,35),Offset(129,33),Offset(122,31),Offset(120,25),Offset(110,20),Offset(108,12),Offset(104,8),Offset(100,6),Offset(98,10),Offset(97,16),Offset(92,16),Offset(91,22),Offset(88,22),Offset(86,20),Offset(80,15),Offset(77,8),Offset(73,16),Offset(72,20),Offset(66,25),Offset(61,25),Offset(57,27),Offset(52,26),Offset(50,29),Offset(48,30),Offset(43,12),Offset(39,15),Offset(35,28),Offset(36,36),Offset(30,36),Offset(27,37),Offset(23,36),Offset(19,40),Offset(15,38),Offset(12,44),Offset(7,44),Offset(3,43),Offset(0,39),Offset(-2,37)],
+    [Offset(130,31),Offset(133,34),Offset(137,35),Offset(140,36),Offset(141,40),Offset(142,44),Offset(140,42),Offset(139,38),Offset(136,35),Offset(132,33)],
+    [Offset(-17,15),Offset(-16,21),Offset(-13,27),Offset(-9,31),Offset(-6,35),Offset(0,36),Offset(10,37),Offset(11,34),Offset(20,32),Offset(30,31),Offset(32,31),Offset(34,28),Offset(35,24),Offset(38,21),Offset(40,15),Offset(43,12),Offset(48,11),Offset(51,12),Offset(51,10),Offset(48,5),Offset(42,-2),Offset(40,-8),Offset(39,-15),Offset(36,-20),Offset(33,-26),Offset(28,-33),Offset(20,-35),Offset(17,-32),Offset(15,-27),Offset(13,-18),Offset(12,-15),Offset(13,-10),Offset(9,-1),Offset(9,4),Offset(4,6),Offset(-2,5),Offset(-8,5),Offset(-13,8),Offset(-17,12)],
+    [Offset(43,-12),Offset(49,-13),Offset(50,-16),Offset(47,-24),Offset(45,-25),Offset(44,-17)],
+    [Offset(95,5),Offset(100,0),Offset(105,-6),Offset(110,-7),Offset(115,-8),Offset(120,-10),Offset(125,-9),Offset(131,-4),Offset(136,-2),Offset(141,-3),Offset(146,-6),Offset(150,-9),Offset(147,-9),Offset(142,-8),Offset(136,-7),Offset(132,-11),Offset(126,-14),Offset(122,-17),Offset(118,-20),Offset(113,-22),Offset(113,-26),Offset(115,-34),Offset(118,-35),Offset(124,-33),Offset(130,-32),Offset(136,-35),Offset(140,-38),Offset(145,-38),Offset(150,-37),Offset(153,-30),Offset(153,-25),Offset(151,-20),Offset(149,-20),Offset(146,-19),Offset(143,-15),Offset(142,-11),Offset(142,-17),Offset(141,-13),Offset(136,-12),Offset(135,-15),Offset(132,-11),Offset(126,-14),Offset(122,-17),Offset(118,-20),Offset(113,-22),Offset(110,-20),Offset(105,-10),Offset(100,-2)],
+    [Offset(167,-45),Offset(172,-41),Offset(174,-37),Offset(178,-37),Offset(176,-40),Offset(174,-41),Offset(169,-46)],
+    [Offset(-180,-70),Offset(-120,-72),Offset(-60,-68),Offset(0,-70),Offset(60,-68),Offset(120,-66),Offset(180,-70),Offset(180,-90),Offset(-180,-90)],
   ];
 
   static const dots = [
-    Offset(0.16, 0.30),
-    Offset(0.24, 0.60),
-    Offset(0.50, 0.48),
-    Offset(0.68, 0.32),
-    Offset(0.84, 0.64),
+    Offset(-100, 40),
+    Offset(-60, -15),
+    Offset(20, 5),
+    Offset(78, 21),
+    Offset(134, -25),
   ];
+
+  Offset project(Offset lonLat, Offset center, double r) {
+    final angle = (110 - lonLat.dx) * pi / 180;
+    final dist = (90 - lonLat.dy) / 165 * r;
+    return center + Offset(cos(angle) * dist, sin(angle) * dist);
+  }
+
+  void label(Canvas canvas, String text, Offset pos, double size, {bool right = false}) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: bright, fontFamily: 'monospace', fontSize: size),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, right ? pos - Offset(tp.width, 0) : pos);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final r = size.width / 2 - 13;
-    canvas.drawCircle(center, r, Paint()..color = const Color(0xFF02141F));
-    canvas.save();
-    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: r)));
+    final r = size.width / 2 - 4;
     final grid = Paint()
-      ..color = blue.withOpacity(0.16)
-      ..strokeWidth = 0.7;
-    for (var i = 1; i < 10; i++) {
-      final p = i * size.width / 10;
+      ..color = blue.withOpacity(0.18)
+      ..strokeWidth = 0.6;
+    for (var i = 0; i <= 12; i++) {
+      final p = i * size.width / 12;
       canvas.drawLine(Offset(p, 0), Offset(p, size.height), grid);
       canvas.drawLine(Offset(0, p), Offset(size.width, p), grid);
     }
-    final mapRect = Rect.fromLTWH(
-      center.dx - r * 0.96,
-      center.dy - r * 0.82,
-      r * 1.92,
-      r * 1.64,
-    );
+    canvas.drawCircle(center, r, Paint()..color = const Color(0xFF02141F).withOpacity(0.92));
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: r)));
     for (final continent in continents) {
       final path = Path();
       for (var i = 0; i < continent.length; i++) {
-        final point = Offset(
-          mapRect.left + continent[i].dx * mapRect.width,
-          mapRect.top + continent[i].dy * mapRect.height,
-        );
+        final point = project(continent[i], center, r);
         if (i == 0) {
           path.moveTo(point.dx, point.dy);
         } else {
@@ -1956,90 +1991,103 @@ class RadarPainter extends CustomPainter {
         }
       }
       path.close();
-      canvas.drawPath(path, Paint()..color = blue.withOpacity(0.38));
+      canvas.drawPath(path, Paint()..color = blue.withOpacity(0.55));
       canvas.drawPath(
         path,
         Paint()
-          ..color = blue
+          ..color = bright
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.1,
+          ..strokeWidth = 0.9,
       );
     }
     final sweep = t * pi * 2 - pi / 2;
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: r),
-      sweep - 0.85,
-      0.85,
+      sweep - 1.05,
+      1.05,
       true,
       Paint()
         ..shader = SweepGradient(
-          startAngle: sweep - 0.85,
+          startAngle: sweep - 1.05,
           endAngle: sweep,
-          colors: [blue.withOpacity(0), blue.withOpacity(0.42)],
+          colors: [blue.withOpacity(0), bright.withOpacity(0.55)],
         ).createShader(Rect.fromCircle(center: center, radius: r)),
     );
     canvas.drawLine(
       center,
       center + Offset(cos(sweep) * r, sin(sweep) * r),
-      Paint()..color = blue..strokeWidth = 1.6,
+      Paint()..color = bright..strokeWidth = 1.8,
     );
-    final ring = Paint()
-      ..color = blue.withOpacity(0.65)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final f in [0.25, 0.5, 0.75, 1.0]) {
-      canvas.drawCircle(center, r * f, ring);
+    for (final f in [0.18, 0.34, 0.5, 0.66, 0.82, 0.93, 1.0]) {
+      canvas.drawCircle(
+        center,
+        r * f,
+        Paint()
+          ..color = blue.withOpacity(0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8,
+      );
     }
-    for (var i = 0; i < 12; i++) {
-      final a = i * pi / 6;
+    for (var i = 0; i < 36; i++) {
+      final a = i * pi / 18;
       canvas.drawLine(
         center,
         center + Offset(cos(a) * r, sin(a) * r),
-        Paint()..color = blue.withOpacity(0.35)..strokeWidth = 0.8,
+        Paint()
+          ..color = blue.withOpacity(i % 3 == 0 ? 0.45 : 0.22)
+          ..strokeWidth = 0.7,
       );
     }
     for (var i = 0; i < dots.length; i++) {
       final blink = (sin(t * pi * 10 + i * 1.7) + 1) / 2;
-      final point = Offset(
-        mapRect.left + dots[i].dx * mapRect.width,
-        mapRect.top + dots[i].dy * mapRect.height,
-      );
+      final point = project(dots[i], center, r);
       canvas.drawCircle(
         point,
-        2.8,
+        2.6,
         Paint()..color = Colors.white.withOpacity(0.2 + blink * 0.8),
       );
       canvas.drawCircle(
         point,
-        6,
+        5.5,
         Paint()
-          ..color = blue.withOpacity(blink * 0.8)
+          ..color = bright.withOpacity(blink * 0.9)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.1,
+          ..strokeWidth = 1,
       );
+    }
+    for (var i = 0; i < 36; i++) {
+      final deg = i * 10;
+      final a = deg * pi / 180 - pi / 2;
+      canvas.save();
+      canvas.translate(
+        center.dx + cos(a) * (r - 8),
+        center.dy + sin(a) * (r - 8),
+      );
+      canvas.rotate(a + pi / 2);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$deg',
+          style: TextStyle(color: bright, fontFamily: 'monospace', fontSize: size.width / 30),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+      canvas.restore();
     }
     canvas.restore();
     canvas.drawCircle(
       center,
       r,
       Paint()
-        ..color = blue
+        ..color = bright
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
+        ..strokeWidth = 1.5,
     );
-    for (var i = 0; i < 36; i++) {
-      final deg = i * 10;
-      final a = deg * pi / 180 - pi / 2;
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '$deg',
-          style: TextStyle(color: blue, fontFamily: 'monospace', fontSize: size.width / 26),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final p = center + Offset(cos(a) * (r + 7), sin(a) * (r + 7));
-      tp.paint(canvas, p - Offset(tp.width / 2, tp.height / 2));
-    }
+    final fs = size.width / 24;
+    label(canvas, 'AUTOTUNE', const Offset(2, 2), fs);
+    label(canvas, 'HDG', Offset(size.width - 2, 2), fs, right: true);
+    label(canvas, 'A/C AUTO', Offset(2, size.height - fs - 3), fs);
+    label(canvas, 'WPT', Offset(size.width - 2, size.height - fs - 3), fs, right: true);
   }
 
   @override
