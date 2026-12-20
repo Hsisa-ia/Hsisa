@@ -496,7 +496,7 @@ class _GhostState extends State<GhostPage> {
     super.initState();
     loadVault();
     if (sessionUnlocked) {
-      InstalledApps.getInstalledApps(false, true).then((a) {
+      InstalledApps.getInstalledApps(excludeSystemApps: false, withIcon: true).then((a) {
         if (mounted) setState(() => allApps = a);
       }).catchError((_) {});
     }
@@ -764,7 +764,7 @@ class _GhostState extends State<GhostPage> {
       locked = false; showIntro = true; introPhase = 0;
       introLines.clear(); reveal = 0;
     });
-    try { allApps = await InstalledApps.getInstalledApps(false, true); } catch (_) {}
+    try { allApps = await InstalledApps.getInstalledApps(excludeSystemApps: false, withIcon: true); } catch (_) {}
     await playIntro();
   }
 
@@ -888,7 +888,7 @@ class _GhostState extends State<GhostPage> {
   Future<bool> loadApps() async {
     if (allApps.isNotEmpty) return true;
     try {
-      allApps = await InstalledApps.getInstalledApps(false, true);
+      allApps = await InstalledApps.getInstalledApps(excludeSystemApps: false, withIcon: true);
     } catch (e) {
       add('ERROR apps: $e');
       return false;
