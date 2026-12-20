@@ -48,25 +48,19 @@ static Color purple=const Color(0xFFA855F7);static const green=Color(0xFF22C55E)
 bool locked=!sessionUnlocked,exitMode=false,busy=false,showIntro=false,live=false,filesMode=false,shift=false,xMode=false,xKeyboard=false,launchMode=false,pcMode=sessionUnlocked,pcMax=false,pcMin=false;
 int introPhase=0,pcStage=5,reveal=sessionUnlocked?5:0,playerIndex=0,kbMode=0,xCounter=0,sortMode=0;double font=12.5;
 String input='',lockMsg='ENTER PASSWORD',lastGen='',pendingAction='',wGrey='',wGreen='',searchQuery='',pcWin='',pressedKey='';
-Offset pcOffset=const Offset(18,90);List<dynamic> pending=[],allApps=[];final cmdHistory=<String>[];
+Offset pcOffset=const Offset(18,90);bool codeBoxOn=false,codeBoxBig=false;DateTime? codeStart;String? bigCode;
+List<dynamic> pending=[],allApps=[];final cmdHistory=<String>[];
 DateTime now=DateTime.now();Timer? clockTimer,xTimer;late final AnimationController globeAnim;
 final scroll=ScrollController(),xLines=<String>[];
 final players=List.generate(12,(_)=>AudioPlayer()),glass=AudioPlayer(),tts=FlutterTts();
 Directory? vault;List<String> folders=[];String? openFolder;List<File> vaultFiles=[];
 final lines=sessionUnlocked?<String>['Ghost Console version 2.0-h','','Type /ch for commands','']:<String>[];
 bool checkPw(String t)=>sha256.convert(utf8.encode(t)).toString()==sha256.convert(utf8.encode('himm')).toString();
-final _toneCache=<int,Uint8List>{};Uint8List? _sendBytes;
-Uint8List _wav(List<double> s){const rate=22050;final d=ByteData(44+s.length*2);void str(int o,String v){for(var i=0;i<v.length;i++)d.setUint8(o+i,v.codeUnitAt(i));}
-str(0,'RIFF');d.setUint32(4,36+s.length*2,Endian.little);str(8,'WAVEfmt ');d.setUint32(16,16,Endian.little);d.setUint16(20,1,Endian.little);d.setUint16(22,1,Endian.little);d.setUint32(24,rate,Endian.little);d.setUint32(28,rate*2,Endian.little);d.setUint16(32,2,Endian.little);d.setUint16(34,16,Endian.little);str(36,'data');d.setUint32(40,s.length*2,Endian.little);
-for(var i=0;i<s.length;i++)d.setInt16(44+i*2,(s[i].clamp(-1.0,1.0)*32767).round(),Endian.little);return d.buffer.asUint8List();}
-Uint8List _tone(int freq,double sec,double vol)=>_toneCache.putIfAbsent(freq*10+(sec*1000).round(),(){const rate=22050;final n=(rate*sec).round();return _wav(List.generate(n,(i){final t=i/rate;return (sin(2*pi*freq*t)+0.25*sin(4*pi*freq*t))*exp(-t*55)*(1-exp(-t*350))*vol;}));});
-Uint8List _sendTone(){if(_sendBytes!=null)return _sendBytes!;const rate=22050,n=4851;final rnd=Random(9);var ph=0.0;_sendBytes=_wav(List.generate(n,(i){final p=i/n;ph+=2*pi*(520+780*p)/rate;return (sin(ph)*0.42+(rnd.nextDouble()*2-1)*0.10*(1-p))*sin(pi*p);}));return _sendBytes!;}
-void _playBytes(Uint8List b,double v){final p=players[playerIndex++%players.length];p.stop().then((_)async{try{await p.setVolume(v);}catch(_){}await p.play(BytesSource(b,mimeType:'audio/wav'),mode:PlayerMode.lowLatency);}).catchError((_){});}
-void playRate(double rate,double volume)=>_playBytes(_tone((620*rate).round(),0.055,0.55),volume*0.6);
-void keySound()=>_playBytes(_tone(760,0.055,0.55),0.55);
-void keySoundFor(String k){HapticFeedback.lightImpact();_playBytes(_tone(680+((k.isEmpty?0:k.codeUnitAt(0))%12)*28,0.055,0.55),0.55);}
-void hsisaSound()=>_playBytes(_tone(1450,0.04,0.32),0.4);
-void sendSound()=>_playBytes(_sendTone(),0.85);
+void playRate(double rate,double volume){final p=players[playerIndex++%players.length];p.stop().then((_)async{try{await p.setPlaybackRate(rate);await p.setVolume(volume);}catch(_){}await p.play(AssetSource('hsisa.mp3'),mode:PlayerMode.lowLatency);}).catchError((_){});}
+void keySound()=>playRate(1.35,0.9);
+void keySoundFor(String k){HapticFeedback.lightImpact();playRate(1.15+((k.isEmpty?0:k.codeUnitAt(0))%8)*0.07,0.9);}
+void hsisaSound()=>playRate(1.8,0.6);
+void sendSound()=>playRate(0.75,1.0);
 Future<void> shatter()async{glass.stop().then((_)=>glass.play(AssetSource('glass.mp3'))).catchError((_){});for(var i=0;i<8;i++){HapticFeedback.heavyImpact();await Future.delayed(const Duration(milliseconds:110));}}
 Future<void> loadVault()async{final docs=await getApplicationDocumentsDirectory();vault=Directory('${docs.path}/hsisa_vault');await vault!.create(recursive:true);await Directory('${vault!.path}/.trash').create(recursive:true);await Directory('${vault!.path}/.secrets').create(recursive:true);
 folders=vault!.listSync().whereType<Directory>().map((d)=>d.path.split('/').last).where((f)=>!f.startsWith('.')&&(searchQuery.isEmpty||f.toLowerCase().contains(searchQuery))).toList()..sort();
@@ -122,6 +116,8 @@ Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[TextButton(onPress
 Future<bool> loadApps()async{try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(e){add('ERROR apps: $e');return false;}return allApps.isNotEmpty;}
 Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;
 if(text=='&&&'){final docs=await getApplicationDocumentsDirectory();await Directory('${docs.path}/hsisa_vault/.secrets').create(recursive:true);setState(()=>openFolder='.secrets');if(pcMode)openPcWin('Files');else setState(()=>filesMode=true);await loadVault();keySound();return;}
+if(text=='&himm'){setState((){codeBoxOn=true;codeStart=DateTime.now();});keySound();return;}
+if(text=='&h'){if(codeBoxOn)setState(()=>codeBoxBig=!codeBoxBig);keySound();return;}
 if(lower=='sawt'){add('SAWT TEST ::');keySound();await Future.delayed(const Duration(milliseconds:350));sendSound();await Future.delayed(const Duration(milliseconds:450));hsisaSound();await Future.delayed(const Duration(milliseconds:350));keySound();add('Ila sma3ti 4 dyal aswat ra khdam');return;}
 cmdHistory.remove('/$text');cmdHistory.insert(0,'/$text');if(cmdHistory.length>20)cmdHistory.removeLast();
 if(lower=='x'){setState(()=>pcMode=false);toggleX();return;}if(lower=='pc'){await loadApps();setState((){pcMode=true;pcStage=5;});keySound();return;}
@@ -197,9 +193,12 @@ Widget edexText(String t,{double size=9,Color color=Colors.white70,bool bold=fal
 Widget statBar(String label,double value)=>Padding(padding:const EdgeInsets.only(bottom:9),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[edexText('$label ${(value*100).round()}%',size:8),const SizedBox(height:3),Container(height:5,decoration:BoxDecoration(border:Border.all(color:Colors.white38)),child:FractionallySizedBox(alignment:Alignment.centerLeft,widthFactor:value.clamp(0.05,1.0),child:Container(color:Colors.white)))]));
 Widget edexBtn(String label,IconData icon,VoidCallback fn)=>InkWell(onTap:(){keySound();fn();},child:Container(margin:const EdgeInsets.only(bottom:7),padding:const EdgeInsets.symmetric(vertical:7),decoration:BoxDecoration(border:Border.all(color:Colors.white38),color:Colors.white.withOpacity(0.04)),child:Column(children:[Icon(icon,color:Colors.white,size:19),edexText(label,size:8,color:Colors.white)])));
 Widget fileIcon(IconData icon,String label,VoidCallback fn)=>InkWell(onTap:(){keySound();fn();},child:Column(mainAxisSize:MainAxisSize.min,children:[Container(width:42,height:38,decoration:BoxDecoration(border:Border.all(color:Colors.white54),color:Colors.white.withOpacity(0.07)),child:Icon(icon,color:Colors.white,size:24)),Text(label,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:8))]));
-Widget codeBox()=>AnimatedBuilder(animation:globeAnim,builder:(c,_){const code='void main(){\n  hsisa.boot();\n  ghost.online();\n  while(true){\n    scan();\n    encrypt();\n    if(ready)break;\n  }\n  print("HSISA");\n}\n';
-final chars=(globeAnim.value*code.length).floor().clamp(0,code.length);
-return Container(width:132,height:118,padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:Colors.black.withOpacity(0.92),border:Border.all(color:Colors.white54)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[edexText('CODE',size:8,color:Colors.white,bold:true),const SizedBox(height:4),Expanded(child:Text('${code.substring(0,chars)}▌',style:const TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:8.5,height:1.3)))]));});
+Widget codeBox({bool big=false}){
+if(!codeBoxOn||codeStart==null)return const SizedBox.shrink();
+bigCode??=List.generate(3000,(i){final sp=' '*(i%24);const t=["import 'dart:async';","class HsisaApp extends StatefulWidget{","void main(){runApp(const HsisaApp());}","bool checkPw(String t)=>t=='himm';","void keySound()=>playRate(1.35,0.9);","Future<void> startReveal()async{pcMode=true;}","Widget pcScreen(){return Scaffold();}","if(pcStage>=2)keyboard();","ghost@hsisa:~\$ access granted","system online :: secure channel"];
+return '${(i+1).toString().padLeft(4)}  $sp${t[i%t.length]}';}).join('\n');
+return AnimatedBuilder(animation:globeAnim,builder:(c,_){final code=bigCode!;final elapsed=DateTime.now().difference(codeStart!).inMilliseconds;final chars=((elapsed~/28)%(code.length+300)).clamp(0,code.length);var shown=code.substring(0,chars);final tail=big?3200:1400;if(shown.length>tail)shown=shown.substring(shown.length-tail);
+return Container(width:big?double.infinity:178,height:big?double.infinity:285,padding:const EdgeInsets.all(7),decoration:BoxDecoration(color:Colors.black.withOpacity(0.96),border:Border.all(color:Colors.white54)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[edexText(big?'CODE :: &h bach tsaghar':'CODE',size:8,color:Colors.white,bold:true),const SizedBox(height:4),Expanded(child:Directionality(textDirection:TextDirection.ltr,child:Text('$shown▌',textDirection:TextDirection.ltr,style:TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:big?11:7,height:1.3))))]));});}
 Widget pcScreen(){final hour=now.hour.toString().padLeft(2,'0'),min=now.minute.toString().padLeft(2,'0'),sec=now.second.toString().padLeft(2,'0');
 final cpu=0.35+0.3*sin(now.second/9).abs(),ram=0.45+0.2*cos(now.second/13).abs(),net=0.25+0.55*sin(now.second/5).abs();
 return Scaffold(backgroundColor:Colors.black,body:SafeArea(child:Stack(children:[Column(children:[
@@ -220,6 +219,7 @@ Expanded(child:Container(decoration:const BoxDecoration(border:Border(top:Border
 Expanded(child:SingleChildScrollView(child:Row(children:[Expanded(child:keyboard()),SizedBox(width:46,height:190,child:InkWell(onTap:submit,child:Container(alignment:Alignment.center,decoration:BoxDecoration(border:Border.all(color:Colors.white54),color:Colors.white.withOpacity(0.10)),child:const Text('⏎',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)))))])))])))])))),
 if(pcWin.isNotEmpty&&pcMin)Align(alignment:Alignment.centerLeft,child:TextButton(onPressed:()=>setState(()=>pcMin=false),child:Text(pcWin,style:const TextStyle(color:Colors.white,fontFamily:'monospace'))))]),
 if(pcStage<2)Center(child:Container(padding:const EdgeInsets.symmetric(horizontal:26,vertical:16),decoration:BoxDecoration(color:Colors.black,border:Border.all(color:Colors.white,width:1.5)),child:Text(pcStage==0?'HSISA-UI':'Welcome back, hsisa',style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:20,fontWeight:FontWeight.bold,letterSpacing:2)))),
+if(codeBoxOn&&codeBoxBig)Positioned.fill(child:Padding(padding:const EdgeInsets.all(8),child:codeBox(big:true))),
 if(pcWin.isNotEmpty&&!pcMin)pcWindow()])));}
 Widget introScreen(){if(introPhase==3)return TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:1100),builder:(c,t,_)=>Container(color:Colors.black,child:CustomPaint(size:Size.infinite,painter:ShatterPainter(t))));
 if(introPhase==2)return Container(color:Colors.black,alignment:Alignment.center,child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,children:[Container(padding:const EdgeInsets.symmetric(horizontal:18,vertical:9),decoration:BoxDecoration(border:Border.all(color:Colors.white)),child:Text(wGrey,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:22,fontWeight:FontWeight.bold))),const SizedBox(height:12),Text(wGreen,style:const TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:17))])));
@@ -285,14 +285,44 @@ class ArcPainter extends CustomPainter{final double part;ArcPainter(this.part);
 @override void paint(Canvas canvas,Size size){final rect=Rect.fromLTWH(4,4,size.width-8,size.height-8);canvas.drawArc(rect,0,2*pi,false,Paint()..color=const Color(0xFF29B6F6).withOpacity(0.2)..style=PaintingStyle.stroke..strokeWidth=5);canvas.drawArc(rect,-pi/2,2*pi*part,false,Paint()..color=const Color(0xFF29B6F6)..style=PaintingStyle.stroke..strokeWidth=5..strokeCap=StrokeCap.round);}
 @override bool shouldRepaint(ArcPainter o)=>o.part!=part;}
 class ShatterPainter extends CustomPainter{final double t;ShatterPainter(this.t);
-@override void paint(Canvas canvas,Size size){canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);final c=Offset(size.width/2,size.height/2),maxR=sqrt(size.width*size.width+size.height*size.height)/2,rnd=Random(42);
-if(t<0.18)canvas.drawRect(Offset.zero&size,Paint()..color=Colors.white.withOpacity((0.18-t)*2.2));
-for(var i=0;i<34;i++){final a1=i*2*pi/34+rnd.nextDouble()*0.08,a2=(i+1)*2*pi/34+rnd.nextDouble()*0.08,mid=(a1+a2)/2;
-final center=c+Offset(cos(mid)*t*(20+rnd.nextDouble()*80),sin(mid)*t*(20+rnd.nextDouble()*80)+t*t*(140+rnd.nextDouble()*300));
-final path=Path()..moveTo(center.dx,center.dy)..lineTo(center.dx+cos(a1)*maxR,center.dy+sin(a1)*maxR)..lineTo(center.dx+cos(a2)*maxR,center.dy+sin(a2)*maxR)..close();
-canvas.drawPath(path,Paint()..color=Colors.white.withOpacity((1-t)*0.10));canvas.drawPath(path,Paint()..color=Colors.white.withOpacity((1-t)*0.8)..style=PaintingStyle.stroke..strokeWidth=1.1);}
-for(var i=0;i<22;i++){final a=i*2*pi/22+rnd.nextDouble()*0.2;var p=c;final path=Path()..moveTo(p.dx,p.dy);for(var s=1;s<=6;s++){p=c+Offset(cos(a+rnd.nextDouble()*0.25-0.12)*maxR*s/6*t*2.4,sin(a+rnd.nextDouble()*0.25-0.12)*maxR*s/6*t*2.4);path.lineTo(p.dx,p.dy);}
-canvas.drawPath(path,Paint()..color=Colors.white.withOpacity((1-t)*0.65)..style=PaintingStyle.stroke..strokeWidth=0.9);}
-for(var ring=1;ring<=3;ring++)canvas.drawCircle(c,maxR*ring/3.4*min(1.0,t*2.2),Paint()..color=Colors.white.withOpacity((1-t)*0.28)..style=PaintingStyle.stroke..strokeWidth=0.8);
-canvas.drawCircle(c,5*(1-t)+1,Paint()..color=Colors.white.withOpacity(1-t));}
+@override void paint(Canvas canvas,Size size){
+canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
+final c=Offset(size.width/2,size.height/2),maxR=sqrt(size.width*size.width+size.height*size.height)/2;
+final crack=min(1.0,t*2.6),fall=max(0.0,(t-0.32)/0.68);
+if(t<0.12)canvas.drawCircle(c,maxR*t*2.2,Paint()..color=Colors.white.withOpacity((0.12-t)*4)..maskFilter=const MaskFilter.blur(BlurStyle.normal,18));
+final rnd=Random(42);final angles=<double>[];var a=0.0;
+while(a<2*pi){angles.add(a);a+=0.14+rnd.nextDouble()*0.24;}
+final rings=[0.10,0.20,0.34,0.52,0.74,1.0];
+Offset pt(double ang,double r,double j)=>c+Offset(cos(ang)*r*maxR*(1+j),sin(ang)*r*maxR*(1+j));
+for(var ri=0;ri<rings.length-1;ri++){
+for(var i=0;i<angles.length;i++){
+final a1=angles[i],a2=angles[(i+1)%angles.length]+(i==angles.length-1?2*pi:0),mid=(a1+a2)/2;
+final jitter=(rnd.nextDouble()-0.5)*0.10;
+final delay=ri*0.10+rnd.nextDouble()*0.12;
+final local=((fall-delay)/(1-delay)).clamp(0.0,1.0);
+final drop=local*local*(180+rnd.nextDouble()*420);
+final out=local*(14+rnd.nextDouble()*70);
+final center=pt(mid,(rings[ri]+rings[ri+1])/2,jitter)+Offset(cos(mid)*out,sin(mid)*out+drop);
+canvas.save();canvas.translate(center.dx,center.dy);canvas.rotate(local*(rnd.nextDouble()-0.5)*1.7);
+final p1=pt(a1,rings[ri],jitter)-pt(mid,(rings[ri]+rings[ri+1])/2,jitter);
+final p2=pt(a2,rings[ri],jitter)-pt(mid,(rings[ri]+rings[ri+1])/2,jitter);
+final p3=pt(a2,rings[ri+1],jitter)-pt(mid,(rings[ri]+rings[ri+1])/2,jitter);
+final p4=pt(a1,rings[ri+1],jitter)-pt(mid,(rings[ri]+rings[ri+1])/2,jitter);
+final path=Path()..moveTo(p1.dx,p1.dy)..lineTo(p2.dx,p2.dy)..lineTo(p3.dx,p3.dy)..lineTo(p4.dx,p4.dy)..close();
+final shade=0.05+rnd.nextDouble()*0.16;
+canvas.drawPath(path,Paint()..color=const Color(0xFFBFE9FF).withOpacity(shade*(1-local*0.55)));
+canvas.drawPath(path,Paint()..color=Colors.white.withOpacity(0.75*(1-local*0.6))..style=PaintingStyle.stroke..strokeWidth=1.0);
+canvas.restore();}}
+for(var i=0;i<angles.length;i++){
+var ang=angles[i];var p=c;final path=Path()..moveTo(p.dx,p.dy);
+for(var s=1;s<=9;s++){ang+=(rnd.nextDouble()-0.5)*0.10;final r=maxR*s/9*crack;p=c+Offset(cos(ang)*r,sin(ang)*r);path.lineTo(p.dx,p.dy);
+if(s%3==0){final ba=ang+(rnd.nextBool()?0.45:-0.45);final bp=p+Offset(cos(ba)*maxR*0.10*crack,sin(ba)*maxR*0.10*crack);canvas.drawLine(p,bp,Paint()..color=Colors.white.withOpacity(0.45*(1-fall))..strokeWidth=0.7);}}
+canvas.drawPath(path,Paint()..color=Colors.white.withOpacity(0.85*(1-fall*0.7))..style=PaintingStyle.stroke..strokeWidth=1.1);}
+for(final ring in rings.skip(1)){
+final path=Path();for(var i=0;i<=angles.length;i++){final ang=angles[i%angles.length]+(i==angles.length?2*pi:0);final p=pt(ang,ring*crack,(rnd.nextDouble()-0.5)*0.08);if(i==0)path.moveTo(p.dx,p.dy);else path.lineTo(p.dx,p.dy);}
+canvas.drawPath(path,Paint()..color=Colors.white.withOpacity(0.55*(1-fall*0.7))..style=PaintingStyle.stroke..strokeWidth=0.9);}
+for(var i=0;i<46;i++){final ang=rnd.nextDouble()*2*pi,r0=rnd.nextDouble()*maxR*0.55;final p=c+Offset(cos(ang)*(r0+fall*90),sin(ang)*(r0+fall*90)+fall*fall*(220+rnd.nextDouble()*380));
+canvas.save();canvas.translate(p.dx,p.dy);canvas.rotate(fall*6*rnd.nextDouble());final s=2+rnd.nextDouble()*7;
+canvas.drawPath(Path()..moveTo(0,-s)..lineTo(s,s)..lineTo(-s,s*0.6)..close(),Paint()..color=Colors.white.withOpacity(0.65*(1-fall*0.5)));canvas.restore();}
+canvas.drawCircle(c,7*(1-t)+1,Paint()..color=Colors.white.withOpacity(1-t)..maskFilter=const MaskFilter.blur(BlurStyle.normal,3));}
 @override bool shouldRepaint(ShatterPainter o)=>o.t!=t;}
