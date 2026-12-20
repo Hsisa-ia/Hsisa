@@ -391,10 +391,11 @@ class GhostPage extends StatefulWidget {
   State<GhostPage> createState() => _GhostState();
 }
 
-class _GhostState extends State<GhostPage> {
+class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   static Color purple = const Color(0xFFA855F7);
   static Color dim = const Color(0xFF7C3AED);
   static const green = Color(0xFF22C55E);
+  static const infoBlue = Color(0xFF29B6F6);
 
   bool locked = !sessionUnlocked;
   bool exitMode = false;
@@ -407,8 +408,8 @@ class _GhostState extends State<GhostPage> {
   bool shift = false;
   bool xMode = false;
   bool xKeyboard = false;
+  bool launchMode = false;
   int introPhase = 0;
-  int autoIndex = 0;
   int reveal = sessionUnlocked ? 5 : 0;
   int playerIndex = 0;
   int kbMode = 0;
@@ -424,14 +425,12 @@ class _GhostState extends State<GhostPage> {
   List<dynamic> allApps = [];
   DateTime now = DateTime.now();
   Timer? clockTimer;
-  Timer? sideTimer;
   Timer? xTimer;
+  late final AnimationController globeAnim;
   final scroll = ScrollController();
-  final sideScroll = ScrollController();
   final introScroll = ScrollController();
   final xScroll = ScrollController();
   final introLines = <String>[];
-  final sideLines = <String>[];
   final xLines = <String>[];
   final players = List.generate(12, (_) => AudioPlayer());
   final glass = AudioPlayer();
@@ -441,19 +440,6 @@ class _GhostState extends State<GhostPage> {
   String? openFolder;
   List<File> vaultFiles = [];
 
-  static const pool = [
-    'auto eth1', 'iface eth1 inet dhcp', 'interface {', '  eth0: {',
-    '    ipv4: 192.168.1.42/24', '    gateway: 192.168.1.1',
-    '    dns: 8.8.8.8', '  }', '}', 'fs {', '  root: /dev/sda1',
-    '  secret: /dev/sdb1', '  mount: /mnt/secret', '}',
-    'ssh-keygen -t rsa', 'secrets {', '  root: "**********"', '}',
-    'dnsspoof -i eth0', 'proxy: 8080', 'SocksPort 9050',
-    'ping 192.168.1.1 OK', 'decrypt [████] 100%', '',
-  ];
-  static const topTable = 'system {\n  core: online\n  ghost: armed\n'
-      '  net: 192.168.1.42\n  proxy: 127.0.0.1:9050\n  crypto: AES-256\n'
-      '  vault: /mnt/secret\n  shell: /bin/bash\n  user: hsisa\n'
-      '  uid: 1001\n  status: OK\n}';
   final lines = sessionUnlocked
       ? <String>['Ghost Console version 2.0-h', '', 'Type /ch for commands', '']
       : <String>[];
@@ -494,44 +480,50 @@ class _GhostState extends State<GhostPage> {
   @override
   void initState() {
     super.initState();
+    globeAnim = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 14),
+    )..repeat();
     loadVault();
     if (sessionUnlocked) {
-      InstalledApps.getInstalledApps(excludeSystemApps: false, withIcon: true).then((a) {
+      InstalledApps.getInstalledApps(excludeSystemApps: false, withIcon: true)
+          .then((a) {
         if (mounted) setState(() => allApps = a);
       }).catchError((_) {});
     }
     clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && !locked && !showIntro && !xMode) {
+      if (mounted && !locked && !showIntro && !xMode && !launchMode) {
         setState(() => now = DateTime.now());
       }
-    });
-    sideTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
-      if (!mounted || locked || showIntro || reveal < 4 || xMode || filesMode) return;
-      setState(() {
-        sideLines.add(pool[autoIndex++ % pool.length]);
-        if (sideLines.length > 40) sideLines.removeRange(0, sideLines.length - 40);
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (sideScroll.hasClients) {
-          sideScroll.jumpTo(sideScroll.position.maxScrollExtent);
-        }
-      });
     });
   }
 
   @override
   void dispose() {
     clockTimer?.cancel();
-    sideTimer?.cancel();
     xTimer?.cancel();
+    globeAnim.dispose();
     scroll.dispose();
-    sideScroll.dispose();
     introScroll.dispose();
     xScroll.dispose();
     tts.stop();
     for (final p in players) p.dispose();
     glass.dispose();
     super.dispose();
+  }
+
+  Widget movingGlobe(double size) {
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: globeAnim,
+        builder: (context, child) {
+          return CustomPaint(
+            size: Size(size, size),
+            painter: RadarGlobePainter(globeAnim.value * pi * 2),
+          );
+        },
+      ),
+    );
   }
 
   void toggleX() {
@@ -764,7 +756,10 @@ class _GhostState extends State<GhostPage> {
       locked = false; showIntro = true; introPhase = 0;
       introLines.clear(); reveal = 0;
     });
-    try { allApps = await InstalledApps.getInstalledApps(excludeSystemApps: false, withIcon: true); } catch (_) {}
+    try {
+      allApps = await InstalledApps.getInstalledApps(
+          excludeSystemApps: false, withIcon: true);
+    } catch (_) {}
     await playIntro();
   }
 
@@ -773,7 +768,11 @@ class _GhostState extends State<GhostPage> {
     keySound();
     removeLive();
     setState(() {
-      busy = true; filesMode = false; xMode = false; xKeyboard = false;
+      busy = true;
+      filesMode = false;
+      xMode = false;
+      xKeyboard = false;
+      launchMode = true;
     });
     xTimer?.cancel();
     final rnd = Random();
@@ -795,7 +794,12 @@ class _GhostState extends State<GhostPage> {
     } else {
       add('OPENED :: ${app.name}');
     }
-    if (mounted) setState(() => busy = false);
+    if (mounted) {
+      setState(() {
+        busy = false;
+        launchMode = false;
+      });
+    }
   }
 
   List<dynamic> findApps(String code) {
@@ -827,60 +831,194 @@ class _GhostState extends State<GhostPage> {
     for (var i = 0; i < found.length; i++) add('${i + 1}. ${found[i].name}');
   }
 
+  Widget infoCircle(String label, String value, double part) {
+    return SizedBox(
+      width: 104,
+      height: 104,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(size: const Size(104, 104), painter: ArcPainter(part)),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(label,
+                  style: const TextStyle(
+                      color: infoBlue, fontFamily: 'monospace', fontSize: 11)),
+              Text(value,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontFamily: 'monospace',
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> showAppInfo(dynamic app) async {
     List<dynamic> lp = [];
     try { lp = await home.invokeMethod<List<dynamic>>('getLocked') ?? []; } catch (_) {}
     final isLocked = lp.contains(app.packageName);
     final ts = app.installedTimestamp;
     final installed = ts == null || ts == 0
-        ? 'unknown'
-        : DateTime.fromMillisecondsSinceEpoch(ts).toString().substring(0, 16);
+        ? DateTime.now()
+        : DateTime.fromMillisecondsSinceEpoch(ts);
+    final rnd = Random(app.packageName.hashCode);
+    final bars = List.generate(8, (_) => 0.25 + rnd.nextDouble() * 0.75);
     if (!mounted) return;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF0B0B12),
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: purple),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (app.icon != null) Image.memory(app.icon, width: 90, height: 90),
-            const SizedBox(height: 12),
-            Text(app.name,
-                style: TextStyle(color: purple, fontFamily: 'monospace',
-                    fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'package: ${app.packageName}\n'
-                'version: ${app.versionName} (${app.versionCode})\n'
-                'installed: $installed\n'
-                'type: ${app.isSystemApp == true ? 'system' : 'user'}\n'
-                'locked: ${isLocked ? 'YES 🔒' : 'NO 🔓'}',
-                style: const TextStyle(color: Colors.white70,
-                    fontFamily: 'monospace', fontSize: 13, height: 1.6),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: EdgeInsets.zero,
+        shape: const RoundedRectangleBorder(),
+        child: Container(
+          width: double.infinity,
+          height: double.infinity,
+          color: Colors.black,
+          padding: const EdgeInsets.fromLTRB(22, 42, 22, 24),
+          child: Column(
+            children: [
+              const Text(
+                'INFORMATION',
+                style: TextStyle(
+                  color: infoBlue,
+                  fontFamily: 'monospace',
+                  fontSize: 22,
+                  letterSpacing: 5,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 30),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 190,
+                    height: 190,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: infoBlue, width: 2),
+                    ),
+                    child: app.icon == null
+                        ? const Icon(Icons.apps, color: infoBlue, size: 80)
+                        : ClipOval(
+                            child: Padding(
+                              padding: const EdgeInsets.all(28),
+                              child: Image.memory(app.icon, fit: BoxFit.contain),
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: SizedBox(
+                      height: 210,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          for (final value in bars)
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text('${(value * 100).round()}',
+                                    style: const TextStyle(
+                                        color: infoBlue,
+                                        fontFamily: 'monospace',
+                                        fontSize: 10)),
+                                const SizedBox(height: 4),
+                                Container(
+                                  width: 13,
+                                  height: 165 * value,
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: infoBlue),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.bottomCenter,
+                                      end: Alignment.topCenter,
+                                      colors: [
+                                        infoBlue.withOpacity(0.95),
+                                        infoBlue.withOpacity(0.12),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              Text(
+                app.name,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontFamily: 'monospace',
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                app.packageName,
+                style: const TextStyle(
+                    color: infoBlue, fontFamily: 'monospace', fontSize: 12),
+              ),
+              const Spacer(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  infoCircle('VERSION', '${app.versionCode}', 0.72),
+                  infoCircle('YEAR', '${installed.year}', 0.55),
+                  infoCircle(
+                    isLocked ? 'LOCKED' : 'OPEN',
+                    app.isSystemApp == true ? 'SYS' : 'USR',
+                    isLocked ? 0.9 : 0.35,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'version: ${app.versionName}\n'
+                'installed: ${installed.toString().substring(0, 16)}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: infoBlue, fontFamily: 'monospace', height: 1.6),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      launchApp(app);
+                    },
+                    child: const Text('فتح',
+                        style: TextStyle(color: infoBlue, fontSize: 18)),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await toggleLock(app);
+                    },
+                    child: Text(isLocked ? 'حل' : 'سد',
+                        style: const TextStyle(color: infoBlue, fontSize: 18)),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('رجوع',
+                        style: TextStyle(color: Colors.white70, fontSize: 18)),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () { Navigator.pop(ctx); launchApp(app); },
-            child: Text('فتح', style: TextStyle(color: purple)),
-          ),
-          TextButton(
-            onPressed: () async { Navigator.pop(ctx); await toggleLock(app); },
-            child: Text(isLocked ? 'حل' : 'سد', style: TextStyle(color: purple)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('رجوع', style: TextStyle(color: Colors.white70)),
-          ),
-        ],
       ),
     );
   }
@@ -888,7 +1026,8 @@ class _GhostState extends State<GhostPage> {
   Future<bool> loadApps() async {
     if (allApps.isNotEmpty) return true;
     try {
-      allApps = await InstalledApps.getInstalledApps(excludeSystemApps: false, withIcon: true);
+      allApps = await InstalledApps.getInstalledApps(
+          excludeSystemApps: false, withIcon: true);
     } catch (e) {
       add('ERROR apps: $e');
       return false;
@@ -1205,10 +1344,7 @@ class _GhostState extends State<GhostPage> {
                             fontFamily: 'monospace', letterSpacing: 2)),
                   ),
                   const SizedBox(height: 8),
-                  RepaintBoundary(
-                    child: CustomPaint(
-                        size: const Size(190, 190), painter: GlobePainter(purple)),
-                  ),
+                  movingGlobe(190),
                   const SizedBox(height: 10),
                   if (naming)
                     Text('سمي الملف: $input▌',
@@ -1351,6 +1487,36 @@ class _GhostState extends State<GhostPage> {
                           ),
                   ),
                 ]),
+        ),
+      ),
+    );
+  }
+
+  Widget fullLines() {
+    return Expanded(
+      child: Container(
+        width: double.infinity,
+        color: Colors.black,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final fs = c.maxWidth / 42;
+            return ListView.builder(
+              controller: scroll,
+              padding: EdgeInsets.zero,
+              itemCount: lines.length,
+              itemBuilder: (context, i) => Text(
+                lines[i],
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  color: i % 7 == 0 ? Colors.white : purple,
+                  fontFamily: 'monospace',
+                  fontSize: fs,
+                  height: 1.15,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -1567,14 +1733,15 @@ class _GhostState extends State<GhostPage> {
           child: Stack(children: [
             Column(children: [
               if (locked) lockScreen(),
-              if (!locked && xMode) xScreen(),
-              if (!locked && !xMode && filesMode) filesScreen(),
-              if (!locked && !xMode && !filesMode) ...[
+              if (!locked && launchMode) fullLines(),
+              if (!locked && !launchMode && xMode) xScreen(),
+              if (!locked && !launchMode && !xMode && filesMode) filesScreen(),
+              if (!locked && !launchMode && !xMode && !filesMode) ...[
                 if (reveal >= 5)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         RepaintBoundary(
                           child: SizedBox(
@@ -1617,23 +1784,13 @@ class _GhostState extends State<GhostPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Container(
-                            height: 165,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                                border: Border.all(color: dim.withOpacity(0.6))),
-                            child: Text(topTable,
-                                style: TextStyle(
-                                    color: dim, fontFamily: 'monospace', fontSize: 12)),
-                          ),
-                        ),
+                        const Spacer(),
+                        movingGlobe(175),
                       ],
                     ),
                   )
                 else
-                  const SizedBox(height: 171),
+                  const SizedBox(height: 181),
                 if (reveal >= 3)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
@@ -1648,88 +1805,33 @@ class _GhostState extends State<GhostPage> {
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          flex: 7,
-                          child: reveal >= 3
-                              ? Container(
-                                  padding: const EdgeInsets.all(9),
-                                  decoration: BoxDecoration(
-                                      border: Border.all(color: dim.withOpacity(0.7))),
-                                  child: ListView.builder(
-                                    controller: scroll,
-                                    itemCount: lines.length,
-                                    itemBuilder: (context, i) => Text(
-                                      lines[i],
-                                      style: TextStyle(
-                                          color: purple,
-                                          fontFamily: 'monospace',
-                                          fontSize: font,
-                                          height: 1.35),
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox(),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 3,
-                          child: reveal >= 4
-                              ? Column(children: [
-                                  Container(
-                                    height: 160,
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(5),
-                                    decoration: BoxDecoration(
-                                        border: Border.all(color: dim.withOpacity(0.7))),
-                                    child: ListView.builder(
-                                      controller: sideScroll,
-                                      itemCount: sideLines.length,
-                                      itemBuilder: (context, i) => Text(
-                                        sideLines[i],
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        style: TextStyle(
-                                            color: dim,
-                                            fontFamily: 'monospace',
-                                            fontSize: 7.5),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                    decoration: BoxDecoration(
-                                        border: Border.all(color: dim.withOpacity(0.7))),
-                                    child: Column(children: [
-                                      const Text('WORLD VIEW',
-                                          style: TextStyle(
-                                              color: Colors.white70,
-                                              fontFamily: 'monospace',
-                                              fontSize: 9)),
-                                      const SizedBox(height: 4),
-                                      RepaintBoundary(
-                                        child: CustomPaint(
-                                          size: const Size(105, 105),
-                                          painter: GlobePainter(purple),
-                                        ),
-                                      ),
-                                    ]),
-                                  ),
-                                  const Expanded(child: SizedBox()),
-                                ])
-                              : const SizedBox(),
-                        ),
-                      ],
-                    ),
+                    child: reveal >= 3
+                        ? Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                                border: Border.all(color: dim.withOpacity(0.7))),
+                            child: ListView.builder(
+                              controller: scroll,
+                              itemCount: lines.length,
+                              itemBuilder: (context, i) => Text(
+                                lines[i],
+                                style: TextStyle(
+                                    color: purple,
+                                    fontFamily: 'monospace',
+                                    fontSize: font,
+                                    height: 1.35),
+                              ),
+                            ),
+                          )
+                        : const SizedBox(),
                   ),
                 ),
                 if (reveal >= 4) systemResult() else const SizedBox(height: 64),
               ],
-              if ((!xMode || xKeyboard) && (locked || reveal >= 2))
+              if (!launchMode &&
+                  (!xMode || xKeyboard) &&
+                  (locked || reveal >= 2))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: Row(children: [
@@ -1757,7 +1859,10 @@ class _GhostState extends State<GhostPage> {
                     ),
                   ]),
                 ),
-              if ((!xMode || xKeyboard) && (locked || reveal >= 2)) keyboard(),
+              if (!launchMode &&
+                  (!xMode || xKeyboard) &&
+                  (locked || reveal >= 2))
+                keyboard(),
             ]),
             if (showIntro) Positioned.fill(child: introScreen()),
           ]),
@@ -1805,36 +1910,86 @@ class ClockPainter extends CustomPainter {
   bool shouldRepaint(ClockPainter old) => old.now != now || old.color != color;
 }
 
-class GlobePainter extends CustomPainter {
-  final Color color;
-  GlobePainter(this.color);
+class RadarGlobePainter extends CustomPainter {
+  final double rotation;
+  RadarGlobePainter(this.rotation);
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final r = size.width / 2 - 3;
-    final paint = Paint()
-      ..color = color.withOpacity(0.65)
+    final r = size.width / 2 - 4;
+    const blue = Color(0xFF29B6F6);
+    final ring = Paint()
+      ..color = blue.withOpacity(0.75)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    canvas.drawCircle(center, r, paint);
-    for (var i = 1; i < 5; i++) {
-      final y = center.dy - r + i * r * 2 / 5;
-      final w = sqrt(max(0, r * r - (y - center.dy) * (y - center.dy)));
-      canvas.drawLine(Offset(center.dx - w, y), Offset(center.dx + w, y), paint);
-    }
-    for (var i = -2; i <= 2; i++) {
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: center,
-          width: r * 2 * max(0.15, 1 - i.abs() * 0.35),
-          height: r * 2,
-        ),
-        paint,
+      ..strokeWidth = 1.2;
+    canvas.drawCircle(center, r, ring);
+    canvas.drawCircle(center, r * 0.72, ring);
+    canvas.drawCircle(center, r * 0.42, ring);
+    for (var i = 0; i < 12; i++) {
+      final a = i * pi / 6;
+      canvas.drawLine(
+        center + Offset(cos(a) * r * 0.42, sin(a) * r * 0.42),
+        center + Offset(cos(a) * r, sin(a) * r),
+        Paint()..color = blue.withOpacity(0.28)..strokeWidth = 0.8,
       );
     }
+    final rnd = Random(42);
+    final dot = Paint()..color = blue;
+    for (var i = 0; i < 420; i++) {
+      final lat = (rnd.nextDouble() * 2 - 1) * 1.25;
+      final lon = rnd.nextDouble() * pi * 2 + rotation;
+      final x = cos(lat) * sin(lon);
+      final z = cos(lat) * cos(lon);
+      if (z < 0) continue;
+      final y = sin(lat);
+      final point = center + Offset(x * r * 0.96, -y * r * 0.96);
+      canvas.drawCircle(point, 0.8 + z * 1.5, dot);
+    }
+    final sweep = Paint()
+      ..color = blue.withOpacity(0.20)
+      ..style = PaintingStyle.fill;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: r),
+      rotation,
+      0.55,
+      true,
+      sweep,
+    );
   }
   @override
-  bool shouldRepaint(GlobePainter old) => old.color != color;
+  bool shouldRepaint(RadarGlobePainter old) => old.rotation != rotation;
+}
+
+class ArcPainter extends CustomPainter {
+  final double part;
+  ArcPainter(this.part);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(3, 3, size.width - 6, size.height - 6);
+    canvas.drawArc(
+      rect,
+      0,
+      pi * 2,
+      false,
+      Paint()
+        ..color = const Color(0xFF29B6F6).withOpacity(0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    canvas.drawArc(
+      rect,
+      -pi / 2,
+      pi * 2 * part,
+      false,
+      Paint()
+        ..color = const Color(0xFF29B6F6)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+  @override
+  bool shouldRepaint(ArcPainter old) => old.part != part;
 }
 
 class ShatterPainter extends CustomPainter {
