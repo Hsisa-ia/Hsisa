@@ -78,7 +78,7 @@ void keySoundFor(String k){HapticFeedback.lightImpact();final code=k.isEmpty?0:k
 void hsisaSound()=>playRate(1.85,0.55);
 Future<void> shatter()async{glass.stop().then((_)=>glass.play(AssetSource('glass.mp3'))).catchError((_){});for(var i=0;i<8;i++){HapticFeedback.heavyImpact();await Future.delayed(const Duration(milliseconds:110));}}
 Future<void> loadVault()async{final docs=await getApplicationDocumentsDirectory();vault=Directory('${docs.path}/hsisa_vault');if(!await vault!.exists())await vault!.create(recursive:true);await Directory('${vault!.path}/.trash').create(recursive:true);folders=vault!.listSync().whereType<Directory>().map((d)=>d.path.split('/').last).where((f)=>f!='.trash'&&(searchQuery.isEmpty||f.toLowerCase().contains(searchQuery))).toList()..sort();if(openFolder!=null){final dir=Directory('${vault!.path}/$openFolder');vaultFiles=dir.existsSync()?dir.listSync().whereType<File>().where((f)=>searchQuery.isEmpty||f.path.split('/').last.toLowerCase().contains(searchQuery)).toList():[];if(sortMode==0)vaultFiles.sort((a,b)=>a.path.compareTo(b.path));else if(sortMode==1)vaultFiles.sort((a,b)=>b.statSync().modified.compareTo(a.statSync().modified));else vaultFiles.sort((a,b)=>b.lengthSync().compareTo(a.lengthSync()));}if(mounted)setState((){});}
-@override void initState(){super.initState();globeAnim=AnimationController(vsync:this,duration:const Duration(seconds:6))..repeat();loadVault();if(sessionUnlocked)InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true).then((a){if(mounted)setState(()=>allApps=a);}).catchError((_){});clockTimer=Timer.periodic(const Duration(seconds:1),(_){if(mounted&&!showIntro)setState(()=>now=DateTime.now());});}
+@override void initState(){super.initState();SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);globeAnim=AnimationController(vsync:this,duration:const Duration(seconds:6))..repeat();loadVault();if(sessionUnlocked)InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true).then((a){if(mounted)setState(()=>allApps=a);}).catchError((_){});clockTimer=Timer.periodic(const Duration(seconds:1),(_){if(mounted&&!showIntro)setState(()=>now=DateTime.now());});}
 @override void dispose(){clockTimer?.cancel();xTimer?.cancel();globeAnim.dispose();scroll.dispose();tts.stop();for(final p in players)p.dispose();glass.dispose();super.dispose();}
 Widget movingMap(double s)=>RepaintBoundary(child:AnimatedBuilder(animation:globeAnim,builder:(c,_)=>CustomPaint(size:Size(s,s),painter:RadarPainter(globeAnim.value))));
 Widget greyMap(double s)=>ColorFiltered(colorFilter:const ColorFilter.matrix([0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0.2126,0.7152,0.0722,0,0,0,0,0,1,0]),child:movingMap(s));
@@ -87,11 +87,11 @@ void add(String t)=>addMany([t]);
 void addMany(List<String> ls){setState((){lines.addAll(ls);if(lines.length>900)lines.removeRange(0,lines.length-900);});WidgetsBinding.instance.addPostFrameCallback((_){if(scroll.hasClients)scroll.jumpTo(scroll.position.maxScrollExtent);});}
 void updateLive(){if(locked||filesMode)return;final l='ghost@hsisa:~\$ $input▌';setState((){if(live&&lines.isNotEmpty)lines[lines.length-1]=l;else{lines.add(l);live=true;}});}
 void removeLive(){if(live&&lines.isNotEmpty)setState(()=>lines.removeLast());live=false;}
-Future<void> typeOut(List<String> ls)async{for(final line in ls){if(!mounted)return;if(line.isEmpty){add('');continue;}final w=line.split(' ');add(w.first);hsisaSound();var shown=w.first;for(var i=1;i<w.length;i++){if(!mounted)return;shown+=' ${w[i]}';setState(()=>lines[lines.length-1]=shown);hsisaSound();await Future.delayed(const Duration(milliseconds:40));}}}
+Future<void> typeOut(List<String> ls)async{for(final line in ls){if(!mounted)return;if(line.isEmpty){add('');continue;}if(line.length>70){add(line);hsisaSound();continue;}add('');for(var i=1;i<=line.length;i++){if(!mounted)return;setState(()=>lines[lines.length-1]=line.substring(0,i));if(i%3==0)hsisaSound();await Future.delayed(const Duration(milliseconds:14));}await Future.delayed(const Duration(milliseconds:90));}}
 void press(String k){if(busy||showIntro)return;keySoundFor(k);setState(()=>pressedKey=k);Future.delayed(const Duration(milliseconds:130),(){if(mounted&&pressedKey==k)setState(()=>pressedKey='');});if(k=='⌫'){if(input.isNotEmpty)setState(()=>input=input.substring(0,input.length-1));}else if(k=='SPACE')setState(()=>input+=' ');else if(k=='⇧'){setState(()=>shift=!shift);return;}else if(k=='123'){setState(()=>kbMode=1);return;}else if(k=='#+='){setState(()=>kbMode=2);return;}else if(k=='ABC'){setState(()=>kbMode=0);return;}else setState(()=>input+=shift&&kbMode==0?k.toUpperCase():k);updateLive();}
 Future<void> speak()async{final h=DateTime.now().hour;final g=h<12?'Good morning':h<18?'Good afternoon':'Good evening';try{await tts.setLanguage('en-US');await tts.setPitch(0.7);await tts.setSpeechRate(0.45);await tts.speak('Access granted. Welcome back, Hsisa. $g.');}catch(_){}}
-Future<void> startReveal()async{speak();if(mounted)setState((){reveal=5;pcMode=true;});final h=now.hour,greet=h<12?'Good morning':h<18?'Good afternoon':'Good evening';await typeOut(['+--------------------------------+','|        H S I S A - U I         |','+--------------------------------+','Access granted.','$greet, hsisa','System online :: secure channel','Apps loaded :: ${allApps.length}','Type /ch for commands','']);}
-Future<void> playIntro()async{setState((){showIntro=true;introPhase=0;reveal=0;wGrey='';wGreen='';});for(var i=0;i<14;i++){if(!mounted)return;playRate(0.65,0.5);await Future.delayed(const Duration(milliseconds:140));}if(!mounted)return;setState(()=>introPhase=2);const grey='HSISA-UI online hsisa';for(var i=1;i<=grey.length;i++){if(!mounted)return;setState(()=>wGrey=grey.substring(0,i));hsisaSound();await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:120));const gr='system online';for(var i=1;i<=gr.length;i++){if(!mounted)return;setState(()=>wGreen=gr.substring(0,i));hsisaSound();await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:250));if(!mounted)return;setState(()=>introPhase=3);shatter();await Future.delayed(const Duration(milliseconds:700));if(mounted)setState(()=>showIntro=false);await startReveal();}
+Future<void> startReveal()async{speak();if(mounted)setState((){reveal=5;pcMode=true;});final h=now.hour,greet=h<12?'Good morning':h<18?'Good afternoon':'Good evening';await typeOut(['HSISA-UI','Access granted.','$greet, hsisa','System online :: secure channel','Apps loaded :: ${allApps.length}','Type /ch for commands','']);}
+Future<void> playIntro()async{setState((){showIntro=true;introPhase=0;reveal=0;wGrey='';wGreen='';});for(var i=0;i<14;i++){if(!mounted)return;playRate(0.65,0.5);await Future.delayed(const Duration(milliseconds:140));}if(!mounted)return;setState(()=>introPhase=2);const grey='HSISA-UI online hsisa';for(var i=1;i<=grey.length;i++){if(!mounted)return;setState(()=>wGrey=grey.substring(0,i));hsisaSound();await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:120));const gr='system online';for(var i=1;i<=gr.length;i++){if(!mounted)return;setState(()=>wGreen=gr.substring(0,i));hsisaSound();await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:250));if(!mounted)return;setState(()=>introPhase=3);shatter();await Future.delayed(const Duration(milliseconds:900));if(mounted)setState(()=>showIntro=false);await startReveal();}
 Future<void> submit()async{final text=input.trim();setState(()=>input='');if(!locked){removeLive();await runCommand(text);return;}if(!checkPw(text)){HapticFeedback.heavyImpact();setState(()=>lockMsg='ACCESS DENIED // TRY AGAIN');return;}if(exitMode){ghostArmed=false;sessionUnlocked=false;try{await home.invokeMethod('openHomeSettings');}catch(_){}if(mounted)Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>const ChatPage()),(r)=>false);return;}var isHome=false;try{isHome=await home.invokeMethod<bool>('requestHome')??false;}catch(_){}if(!isHome){setState(()=>lockMsg='ACCESS DENIED // SELECT HSISA AS HOME');return;}ghostArmed=true;sessionUnlocked=true;setState((){locked=false;showIntro=true;introPhase=0;reveal=0;});try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(_){}await playIntro();}
 Future<void> launchApp(dynamic app)async{if(busy){add('BUSY :: tsanna chwiya');return;}keySound();removeLive();setState((){busy=true;filesMode=false;xMode=false;xKeyboard=false;launchMode=true;pcMode=false;});xTimer?.cancel();final rnd=Random();String hex(int n)=>List.generate(n,(_)=>rnd.nextInt(16).toRadixString(16)).join();add('----- LAUNCH SEQUENCE :: ${app.name} ----- ${hex(16)}');for(var i=0;i<28;i++){if(!mounted)return;addMany(List.generate(7,(_)=>'handshake 192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)} token ${hex(18)} :: OK'));if(i%3==0)hsisaSound();await Future.delayed(const Duration(milliseconds:45));}try{await home.invokeMethod('allowOnce',{'package':app.packageName});}catch(_){}var opened=false;try{opened=await home.invokeMethod<bool>('launch',{'package':app.packageName})??false;}catch(e){add('LAUNCH ERROR :: $e');}if(!opened){try{await InstalledApps.startApp(app.packageName);opened=true;add('OPENED :: ${app.name}');}catch(e){add('MA T7ALCH :: ${app.name} (${app.packageName}) $e');}}else add('OPENED :: ${app.name}');if(mounted)setState((){busy=false;launchMode=false;pcMode=true;});}
 List<dynamic> findApps(String code){code=code.toLowerCase().replaceAll(' ','');const alias={'tk':['tiktok','musically','trill'],'wp':['whatsapp'],'im':['instagram'],'yt':['youtube'],'fb':['facebook'],'tg':['telegram'],'sc':['snapchat'],'gm':['gmail'],'gc':['chrome'],'tm':['termux'],'nf':['netflix'],'sp':['spotify'],'dc':['discord'],'cm':['camera'],'gl':['gallery','photos'],'cl':['calculator'],'ck':['clock'],'st':['settings'],'ph':['phone'],'ms':['messages'],'mp':['maps'],'dr':['drive'],'ps':['playstore','googleplay']};final keys=alias[code]??[code];int score(dynamic a){final n=a.name.toLowerCase().replaceAll(' ',''),p=a.packageName.toLowerCase();var s=0;for(final k in keys){if(n==k)s+=100;if(n.startsWith(k))s+=80;if(n.contains(k))s+=60;if(p.contains(k))s+=40;}if(code.length>=2&&n.isNotEmpty&&n[0]==code[0]&&n[n.length-1]==code[code.length-1])s+=30;if(code.length>=2&&n.startsWith(code[0])&&n.contains(code[1]))s+=10;return s;}final scored=allApps.map((a)=>[score(a),a]).where((e)=>(e[0]as int)>0).toList()..sort((a,b)=>(b[0]as int).compareTo(a[0]as int));if(scored.isEmpty)return[];final best=scored.first[0]as int;return scored.where((e)=>(e[0]as int)>=best-10).map((e)=>e[1]).take(12).toList();}
@@ -128,7 +128,7 @@ if(lower.startsWith('9fal')){final code=lower.substring(4).trim();if(code.length
 if(lower.startsWith('play go')){final code=lower.substring(7).trim();if(code.isEmpty){add('Usage: /f im');return;}final f=findApps(code);add('L9IT ${f.length} :: ${f.map((a)=>a.name).join(', ')}');if(f.isEmpty){add('No app for "$code"');return;}if(f.length>1){choose(f,'open');return;}await launchApp(f.first);return;}
 final f=findApps(lower);if(f.isEmpty){add('App not found: $lower');return;}if(f.length>1){choose(f,'open');return;}await launchApp(f.first);}
 Widget chip(String l,VoidCallback fn)=>Padding(padding:const EdgeInsets.only(right:8),child:InkWell(onTap:fn,child:Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),decoration:BoxDecoration(color:Colors.white.withOpacity(0.06),border:Border.all(color:(pcMode?Colors.white:purple).withOpacity(0.8)),borderRadius:BorderRadius.circular(20)),child:Text(l,style:const TextStyle(color:Colors.white,fontFamily:'monospace')))));
-Widget systemResult(){final q=input.trim().toLowerCase();const cmds=['/pc','/k','/f ','/s ','/x','/x ','/md','/h','/d','/b','/a','/ch','/clip','/kt'];final cs=q.startsWith('/')?cmds.where((c)=>c.startsWith(q)).toList():<String>[];final sugg=(locked||q.isEmpty||q.startsWith('/'))?<dynamic>[]:allApps.where((a)=>a.name.toLowerCase().contains(q)).take(8).toList();return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Padding(padding:EdgeInsets.fromLTRB(12,6,12,4),child:Text('SYSTEM RESULT',style:TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:12))),SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10),children:[if(cs.isNotEmpty)for(final c in cs)chip(c.trim(),(){keySound();setState(()=>input=c);updateLive();})else if(sugg.isNotEmpty)for(final app in sugg)chip(app.name,()=>launchApp(app))else if(cmdHistory.isNotEmpty)for(final h in cmdHistory.take(8))chip(h,(){keySound();setState(()=>input=h);updateLive();})else ...[chip('/pc',()=>runCommand('pc')),chip('/a',()=>runCommand('a')),chip('/d',()=>runCommand('d')),chip('/b',()=>runCommand('b'))]]))]);}
+Widget systemResult(){if(pcMode){final q2=input.trim().toLowerCase();const cmds2=['/pc','/k','/f ','/s ','/x','/md','/h','/d','/b','/a','/ch'];final cs2=q2.startsWith('/')?cmds2.where((c)=>c.startsWith(q2)).toList():cmds2;return SizedBox(height:34,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:8,vertical:3),children:[for(final c in cs2)chip(c.trim(),(){keySound();setState(()=>input=c);updateLive();})]));}final q=input.trim().toLowerCase();const cmds=['/pc','/k','/f ','/s ','/x','/x ','/md','/h','/d','/b','/a','/ch','/clip','/kt'];final cs=q.startsWith('/')?cmds.where((c)=>c.startsWith(q)).toList():<String>[];final sugg=(locked||q.isEmpty||q.startsWith('/'))?<dynamic>[]:allApps.where((a)=>a.name.toLowerCase().contains(q)).take(8).toList();return Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Padding(padding:EdgeInsets.fromLTRB(12,6,12,4),child:Text('SYSTEM RESULT',style:TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:12))),SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10),children:[if(cs.isNotEmpty)for(final c in cs)chip(c.trim(),(){keySound();setState(()=>input=c);updateLive();})else if(sugg.isNotEmpty)for(final app in sugg)chip(app.name,()=>launchApp(app))else if(cmdHistory.isNotEmpty)for(final h in cmdHistory.take(8))chip(h,(){keySound();setState(()=>input=h);updateLive();})else ...[chip('/pc',()=>runCommand('pc')),chip('/a',()=>runCommand('a')),chip('/d',()=>runCommand('d')),chip('/b',()=>runCommand('b'))]]))]);}
 Widget vaultBtn(String l,VoidCallback fn)=>InkWell(onTap:fn,child:Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:8),decoration:BoxDecoration(color:purple.withOpacity(0.15),border:Border.all(color:purple),borderRadius:BorderRadius.circular(20)),child:Text(l,style:TextStyle(color:purple,fontFamily:'monospace',fontSize:12))));
 Future<String?> askText(String title,String hint)async{final ctrl=TextEditingController(text:hint);return showDialog<String>(context:context,builder:(ctx)=>AlertDialog(backgroundColor:const Color(0xFF111827),title:Text(title,style:TextStyle(color:purple,fontFamily:'monospace')),content:TextField(controller:ctrl,autofocus:true,style:const TextStyle(color:Colors.white,fontFamily:'monospace')),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع')),TextButton(onPressed:()=>Navigator.pop(ctx,ctrl.text.trim()),child:const Text('OK'))]));}
 Future<void> addMedia(bool video)async{if(openFolder==null||vault==null)return;final picker=ImagePicker();final f=video?await picker.pickVideo(source:ImageSource.gallery):await picker.pickImage(source:ImageSource.gallery);if(f==null)return;final ext=f.path.split('.').last;await File(f.path).copy('${vault!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.$ext');await loadVault();}
@@ -196,7 +196,7 @@ edexBtn('GHOST',Icons.terminal,()=>setState(()=>pcMode=false)),
 edexBtn('SILENT',Icons.volume_off,()=>runCommand('sk')),
 ]))),
 ])),
-SizedBox(height:34,child:systemResult()),
+systemResult(),
 Expanded(flex:4,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 Container(width:132,padding:const EdgeInsets.all(7),decoration:const BoxDecoration(border:Border(top:BorderSide(color:Colors.white38),right:BorderSide(color:Colors.white24))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
 edexText('FILES',size:10,color:Colors.white,bold:true),const SizedBox(height:8),
@@ -215,7 +215,7 @@ Expanded(child:SingleChildScrollView(child:Row(children:[Expanded(child:keyboard
 ])),
 if(pcWin.isNotEmpty&&pcMin)Align(alignment:Alignment.centerLeft,child:TextButton(onPressed:()=>setState(()=>pcMin=false),child:Text(pcWin,style:const TextStyle(color:Colors.white,fontFamily:'monospace')))),
 ]),if(pcWin.isNotEmpty&&!pcMin)pcWindow()])));}
-Widget introScreen(){if(introPhase==3)return TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:700),builder:(c,t,_)=>CustomPaint(size:Size.infinite,painter:ShatterPainter(t)));if(introPhase==2)return Container(color:Colors.black,alignment:Alignment.center,child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,children:[Container(padding:const EdgeInsets.symmetric(horizontal:18,vertical:9),decoration:BoxDecoration(border:Border.all(color:Colors.white)),child:Text(wGrey,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:22,fontWeight:FontWeight.bold))),const SizedBox(height:12),Text(wGreen,style:const TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:17))])));return AnimatedBuilder(animation:globeAnim,builder:(c,_)=>RepaintBoundary(child:CustomPaint(size:Size.infinite,painter:MatrixPainter(globeAnim.value))));}
+Widget introScreen(){if(introPhase==3)return TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:900),builder:(c,t,_)=>Container(color:Colors.black,child:CustomPaint(size:Size.infinite,painter:ShatterPainter(t))));if(introPhase==2)return Container(color:Colors.black,alignment:Alignment.center,child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,children:[Container(padding:const EdgeInsets.symmetric(horizontal:18,vertical:9),decoration:BoxDecoration(border:Border.all(color:Colors.white)),child:Text(wGrey,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:22,fontWeight:FontWeight.bold))),const SizedBox(height:12),Text(wGreen,style:const TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:17))])));return AnimatedBuilder(animation:globeAnim,builder:(c,_)=>RepaintBoundary(child:CustomPaint(size:Size.infinite,painter:MatrixPainter(globeAnim.value))));}
 void onBack(){if(pcMode){if(pcWin.isNotEmpty&&!pcMin){setState(()=>pcMin=true);return;}setState(()=>pcMode=false);return;}if(xMode){toggleX();return;}if(filesMode){if(openFolder!=null){setState(()=>openFolder=null);loadVault();}else setState(()=>filesMode=false);return;}}
 @override Widget build(BuildContext c){
 Widget page;
@@ -233,53 +233,57 @@ const continents=<List<List<double>>>[
 [[-9,43],[-9,37],[-2,37],[0,39],[3,42],[7,44],[10,44],[12,42],[15,40],[16,38],[18,40],[19,42],[23,36],[24,38],[23,40],[26,41],[28,41],[30,46],[28,45],[32,46],[38,47],[40,50],[48,52],[55,51],[60,55],[68,55],[75,50],[85,50],[95,50],[105,52],[115,53],[122,53],[130,48],[135,45],[140,40],[142,35],[129,33],[122,31],[120,25],[108,15],[105,8],[103,2],[100,7],[98,16],[92,21],[89,22],[80,13],[77,8],[72,20],[66,25],[57,27],[52,29],[50,24],[55,24],[59,22],[55,17],[45,12],[43,12],[39,20],[35,28],[36,36],[30,36],[27,37],[22,37],[19,42],[12,44],[3,43],[-2,44],[-2,48],[-5,48],[-2,50],[0,51],[5,53],[8,54],[8,57],[5,58],[5,60],[10,65],[18,69],[25,71],[35,68],[45,68],[60,69],[75,72],[90,75],[105,77],[120,73],[135,72],[150,70],[165,69],[178,66],[170,60],[160,55],[150,50],[142,45]],
 [[113,-22],[114,-28],[115,-34],[118,-35],[124,-33],[130,-32],[134,-33],[136,-35],[138,-35],[140,-38],[145,-38],[150,-37],[153,-32],[153,-27],[151,-24],[149,-20],[146,-19],[143,-15],[142,-11],[142,-14],[141,-17],[136,-15],[136,-12],[132,-11],[130,-12],[126,-14],[122,-17],[118,-20]]];
 class MatrixPainter extends CustomPainter{final double t;MatrixPainter(this.t);
-static const skull=[
-'       ############       ',
-'     ################     ',
-'   ####################   ',
-'  ######################  ',
-'  ######################  ',
-'  ####     ####     ####  ',
-'  ####     ####     ####  ',
-'  #####   ######   #####  ',
-'   ####################   ',
-'   #########  #########   ',
-'    ########  ########    ',
-'     ################     ',
-'      ## ## ## ## ##      ',
-'      ## ## ## ## ##      ',
-'       ############       '];
-static const chars='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 static final cache=<String,TextPainter>{};
 static TextPainter painterFor(String ch,int level,double size){
 final key='$ch|$level|${size.round()}';
 return cache.putIfAbsent(key,(){
-final color=level==3?Colors.white:level==2?const Color(0xFF7CFF8A):level==1?const Color(0xFF00CC33):const Color(0xFF005C17);
+final color=level==3?Colors.white:level==2?const Color(0xFF9DFFB0):level==1?const Color(0xFF00CC33):const Color(0xFF005C17);
 return TextPainter(text:TextSpan(text:ch,style:TextStyle(color:color,fontFamily:'monospace',fontSize:size,fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout();});}
+static String bitAt(int x,int y,int frame){
+var h=(x*73856093)^(y*19349663)^(frame*83492791);
+h=h^(h>>13);h=h*1274126177;h=h^(h>>16);
+return h.isEven?'0':'1';}
+static bool insideSkull(double x,double y){
+final cranium=(x*x)/(0.80*0.80)+((y+0.20)*(y+0.20))/(0.74*0.74)<=1;
+final jaw=(x*x)/(0.50*0.50)+((y-0.48)*(y-0.48))/(0.44*0.44)<=1;
+if(!cranium&&!jaw)return false;
+final eyeL=((x+0.35)*(x+0.35)+(y-0.08)*(y-0.08))<0.21*0.21;
+final eyeR=((x-0.35)*(x-0.35)+(y-0.08)*(y-0.08))<0.21*0.21;
+if(eyeL||eyeR)return false;
+final noseY=(y-0.30)/0.24;
+final nose=y>0.30&&y<0.54&&x.abs()<0.035+0.075*noseY;
+if(nose)return false;
+final cheekL=((x+0.78)*(x+0.78)+(y-0.46)*(y-0.46))<0.30*0.30;
+final cheekR=((x-0.78)*(x-0.78)+(y-0.46)*(y-0.46))<0.30*0.30;
+if(cheekL||cheekR)return false;
+return true;}
 @override void paint(Canvas canvas,Size size){
-canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
-const cell=16.0;
+canvas.drawRect(Offset.zero&size,Paint()..shader=RadialGradient(center:Alignment.center,radius:1.1,colors:[const Color(0xFF063B1C),const Color(0xFF021A0C),Colors.black]).createShader(Offset.zero&size));
+const cell=15.0;
 final cols=(size.width/cell).ceil(),rows=(size.height/cell).ceil();
 final frame=(t*180).floor();
 for(var col=0;col<cols;col++){
 final speed=2+(col*7)%4;
 final head=((frame*speed~/3)+(col*37))%(rows+20)-10;
-for(var trail=0;trail<10;trail++){
+for(var trail=0;trail<12;trail++){
 final row=head-trail;
 if(row<0||row>=rows)continue;
-final ch=chars[(col*131+row*17+frame~/2*7)%chars.length];
 final level=trail==0?3:trail<3?1:0;
-painterFor(ch,level,12).paint(canvas,Offset(col*cell,row*cell));}}
-final skullW=skull.first.length,skullH=skull.length;
-final cellS=min(size.width*0.92/skullW,size.height*0.58/skullH);
-final startX=(size.width-skullW*cellS)/2,startY=(size.height-skullH*cellS)/2;
-canvas.drawRect(Rect.fromLTWH(startX-8,startY-8,skullW*cellS+16,skullH*cellS+16),Paint()..color=Colors.black.withOpacity(0.85));
-for(var r=0;r<skullH;r++){
-for(var cix=0;cix<skullW;cix++){
-if(skull[r][cix]!='#')continue;
-final ch=chars[(cix*31+r*57+frame~/3*13)%chars.length];
-final level=((cix+r+frame~/6)%11==0)?3:2;
-painterFor(ch,level,cellS*0.95).paint(canvas,Offset(startX+cix*cellS,startY+r*cellS));}}
+painterFor(bitAt(col,row,frame~/2),level,12).paint(canvas,Offset(col*cell,row*cell));}}
+final skullW=min(size.width*0.80,size.height*0.52);
+final skullH=skullW*1.12;
+final startX=(size.width-skullW)/2;
+final startY=(size.height-skullH)/2;
+canvas.drawCircle(Offset(size.width/2,size.height/2),skullW*0.58,Paint()..color=const Color(0xFF00FF41).withOpacity(0.10)..maskFilter=const MaskFilter.blur(BlurStyle.normal,42));
+const step=7.5;
+final nx=(skullW/step).ceil(),ny=(skullH/step).ceil();
+for(var gy=0;gy<ny;gy++){
+for(var gx=0;gx<nx;gx++){
+final x=(gx/nx)*2-1;
+final y=(gy/ny)*2-1;
+if(!insideSkull(x,y))continue;
+final level=((gx*3+gy+frame~/6)%17==0)?3:2;
+painterFor(bitAt(gx,gy,frame~/5),level,7).paint(canvas,Offset(startX+gx*step,startY+gy*step));}}
 }
 @override bool shouldRepaint(MatrixPainter o)=>o.t!=t;}
 class ClockPainter extends CustomPainter{final DateTime now;final Color color;ClockPainter(this.now,this.color);
@@ -319,5 +323,25 @@ class ArcPainter extends CustomPainter{final double part;ArcPainter(this.part);
 @override void paint(Canvas canvas,Size size){final rect=Rect.fromLTWH(4,4,size.width-8,size.height-8);canvas.drawArc(rect,0,2*pi,false,Paint()..color=const Color(0xFF29B6F6).withOpacity(0.2)..style=PaintingStyle.stroke..strokeWidth=5);canvas.drawArc(rect,-pi/2,2*pi*part,false,Paint()..color=const Color(0xFF29B6F6)..style=PaintingStyle.stroke..strokeWidth=5..strokeCap=StrokeCap.round);}
 @override bool shouldRepaint(ArcPainter o)=>o.part!=part;}
 class ShatterPainter extends CustomPainter{final double t;ShatterPainter(this.t);
-@override void paint(Canvas canvas,Size size){canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);final rnd=Random(42),c=Offset(size.width/2,size.height/2);for(var i=0;i<70;i++){final a=rnd.nextDouble()*2*pi,dist=t*(80+rnd.nextDouble()*size.width*0.7),p=c+Offset(cos(a)*dist,sin(a)*dist+t*t*260),s=6+rnd.nextDouble()*26;final path=Path()..moveTo(p.dx,p.dy)..lineTo(p.dx+s,p.dy+s*0.4)..lineTo(p.dx+s*0.3,p.dy+s)..close();canvas.drawPath(path,Paint()..color=const Color(0xFFA855F7).withOpacity((1-t).clamp(0.0,1.0)*0.8));}final crack=Paint()..color=Colors.white.withOpacity((1-t).clamp(0.0,1.0))..strokeWidth=1.4;for(var i=0;i<12;i++){final a=i*pi/6+0.2;canvas.drawLine(c,c+Offset(cos(a)*size.width*0.6*min(1.0,t*3),sin(a)*size.height*0.6*min(1.0,t*3)),crack);}}
+@override void paint(Canvas canvas,Size size){
+canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
+final c=Offset(size.width/2,size.height/2);
+final maxR=sqrt(size.width*size.width+size.height*size.height)/2;
+final rnd=Random(42);
+for(var i=0;i<28;i++){
+final a1=i*2*pi/28+rnd.nextDouble()*0.08;
+final a2=(i+1)*2*pi/28+rnd.nextDouble()*0.08;
+final mid=(a1+a2)/2;
+final fall=t*t*(120+rnd.nextDouble()*260);
+final out=t*(18+rnd.nextDouble()*70);
+final center=c+Offset(cos(mid)*out,sin(mid)*out+fall);
+final p1=center+Offset(cos(a1)*maxR,sin(a1)*maxR);
+final p2=center+Offset(cos(a2)*maxR,sin(a2)*maxR);
+final path=Path()..moveTo(center.dx,center.dy)..lineTo(p1.dx,p1.dy)..lineTo(p2.dx,p2.dy)..close();
+canvas.drawPath(path,Paint()..color=Colors.white.withOpacity((1-t)*0.10));
+canvas.drawPath(path,Paint()..color=Colors.white.withOpacity((1-t)*0.75)..style=PaintingStyle.stroke..strokeWidth=1.1);}
+for(var ring=1;ring<=3;ring++){
+final r=maxR*ring/3.4*min(1.0,t*2.2);
+canvas.drawCircle(c,r,Paint()..color=Colors.white.withOpacity((1-t)*0.28)..style=PaintingStyle.stroke..strokeWidth=0.8);}
+canvas.drawCircle(c,5*(1-t)+1,Paint()..color=Colors.white.withOpacity(1-t));}
 @override bool shouldRepaint(ShatterPainter o)=>o.t!=t;}
