@@ -60,7 +60,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin{
 static Color purple=const Color(0xFFA855F7);
 static const green=Color(0xFF22C55E),infoBlue=Color(0xFF29B6F6);
 bool locked=!sessionUnlocked,exitMode=false,busy=false,showIntro=false,live=false,filesMode=false,shift=false,xMode=false,xKeyboard=false,launchMode=false,pcMode=sessionUnlocked,pcMax=false,pcMin=false;
-int introPhase=0,reveal=sessionUnlocked?5:0,playerIndex=0,kbMode=0,xCounter=0,sortMode=0;
+int introPhase=0,pcStage=5,reveal=sessionUnlocked?5:0,playerIndex=0,kbMode=0,xCounter=0,sortMode=0;
 double font=12.5;
 String input='',lockMsg='ENTER PASSWORD',lastGen='',pendingAction='',wGrey='',wGreen='',searchQuery='',pcWin='',pressedKey='';
 Offset pcOffset=const Offset(18,90);
@@ -72,12 +72,56 @@ final players=List.generate(12,(_)=>AudioPlayer()),glass=AudioPlayer(),tts=Flutt
 Directory? vault;List<String> folders=[];String? openFolder;List<File> vaultFiles=[];
 final lines=sessionUnlocked?<String>['Ghost Console version 2.0-h','','Type /ch for commands','']:<String>[];
 bool checkPw(String t)=>sha256.convert(utf8.encode(t)).toString()==sha256.convert(utf8.encode('_hsisa_')).toString();
-void playRate(double rate,double volume){final p=players[playerIndex++%players.length];p.stop().then((_)async{try{await p.setPlaybackRate(rate);await p.setVolume(volume);}catch(_){}await p.play(AssetSource('key.mp3'),mode:PlayerMode.lowLatency);}).catchError((_){});}
-void keySound()=>playRate(1.0,1.0);
-void keySoundFor(String k){HapticFeedback.lightImpact();final code=k.isEmpty?0:k.codeUnitAt(0);playRate(0.82+(code%12)*0.045,1.0);}
-void hsisaSound()=>playRate(1.85,0.55);
+final _toneCache=<int,Uint8List>{};
+Uint8List? _sendBytes;
+Uint8List _wav(List<double> samples){
+const rate=22050;
+final data=ByteData(44+samples.length*2);
+void str(int o,String s){for(var i=0;i<s.length;i++)data.setUint8(o+i,s.codeUnitAt(i));}
+str(0,'RIFF');data.setUint32(4,36+samples.length*2,Endian.little);str(8,'WAVEfmt ');
+data.setUint32(16,16,Endian.little);data.setUint16(20,1,Endian.little);data.setUint16(22,1,Endian.little);
+data.setUint32(24,rate,Endian.little);data.setUint32(28,rate*2,Endian.little);
+data.setUint16(32,2,Endian.little);data.setUint16(34,16,Endian.little);
+str(36,'data');data.setUint32(40,samples.length*2,Endian.little);
+for(var i=0;i<samples.length;i++)data.setInt16(44+i*2,(samples[i].clamp(-1.0,1.0)*32767).round(),Endian.little);
+return data.buffer.asUint8List();}
+Uint8List _tone(int freq,double seconds,double volume){
+final key=freq*10+(seconds*1000).round();
+return _toneCache.putIfAbsent(key,(){
+const rate=22050;
+final n=(rate*seconds).round();
+return _wav(List.generate(n,(i){
+final t=i/rate;
+final env=exp(-t*55)*(1-exp(-t*350));
+return (sin(2*pi*freq*t)+0.25*sin(4*pi*freq*t))*env*volume;}));});}
+Uint8List _sendTone(){
+if(_sendBytes!=null)return _sendBytes!;
+const rate=22050;
+const seconds=0.22;
+final n=(rate*seconds).round();
+final rnd=Random(9);
+var phase=0.0;
+_sendBytes=_wav(List.generate(n,(i){
+final p=i/n;
+final freq=520+780*p;
+phase+=2*pi*freq/rate;
+final env=sin(pi*p);
+final noise=(rnd.nextDouble()*2-1)*0.10*(1-p);
+return (sin(phase)*0.42+noise)*env;}));
+return _sendBytes!;}
+void _playBytes(Uint8List bytes,double volume){
+final p=players[playerIndex++%players.length];
+p.stop().then((_)async{
+try{await p.setPlaybackRate(1.0);await p.setVolume(volume);}catch(_){}
+await p.play(BytesSource(bytes),mode:PlayerMode.lowLatency);
+}).catchError((_){});}
+void playRate(double rate,double volume)=>_playBytes(_tone((620*rate).round(),0.055,0.55),volume*0.45);
+void keySound()=>_playBytes(_tone(760,0.055,0.55),0.45);
+void keySoundFor(String k){HapticFeedback.lightImpact();final code=k.isEmpty?0:k.codeUnitAt(0);_playBytes(_tone(680+(code%12)*28,0.055,0.55),0.45);}
+void hsisaSound()=>_playBytes(_tone(1450,0.04,0.32),0.32);
+void sendSound()=>_playBytes(_sendTone(),0.75);
 Future<void> shatter()async{glass.stop().then((_)=>glass.play(AssetSource('glass.mp3'))).catchError((_){});for(var i=0;i<8;i++){HapticFeedback.heavyImpact();await Future.delayed(const Duration(milliseconds:110));}}
-Future<void> loadVault()async{final docs=await getApplicationDocumentsDirectory();vault=Directory('${docs.path}/hsisa_vault');if(!await vault!.exists())await vault!.create(recursive:true);await Directory('${vault!.path}/.trash').create(recursive:true);folders=vault!.listSync().whereType<Directory>().map((d)=>d.path.split('/').last).where((f)=>f!='.trash'&&(searchQuery.isEmpty||f.toLowerCase().contains(searchQuery))).toList()..sort();if(openFolder!=null){final dir=Directory('${vault!.path}/$openFolder');vaultFiles=dir.existsSync()?dir.listSync().whereType<File>().where((f)=>searchQuery.isEmpty||f.path.split('/').last.toLowerCase().contains(searchQuery)).toList():[];if(sortMode==0)vaultFiles.sort((a,b)=>a.path.compareTo(b.path));else if(sortMode==1)vaultFiles.sort((a,b)=>b.statSync().modified.compareTo(a.statSync().modified));else vaultFiles.sort((a,b)=>b.lengthSync().compareTo(a.lengthSync()));}if(mounted)setState((){});}
+Future<void> loadVault()async{final docs=await getApplicationDocumentsDirectory();vault=Directory('${docs.path}/hsisa_vault');if(!await vault!.exists())await vault!.create(recursive:true);await Directory('${vault!.path}/.trash').create(recursive:true);await Directory('${vault!.path}/.secrets').create(recursive:true);folders=vault!.listSync().whereType<Directory>().map((d)=>d.path.split('/').last).where((f)=>!f.startsWith('.')&&(searchQuery.isEmpty||f.toLowerCase().contains(searchQuery))).toList()..sort();if(openFolder!=null){final dir=Directory('${vault!.path}/$openFolder');vaultFiles=dir.existsSync()?dir.listSync().whereType<File>().where((f)=>searchQuery.isEmpty||f.path.split('/').last.toLowerCase().contains(searchQuery)).toList():[];if(sortMode==0)vaultFiles.sort((a,b)=>a.path.compareTo(b.path));else if(sortMode==1)vaultFiles.sort((a,b)=>b.statSync().modified.compareTo(a.statSync().modified));else vaultFiles.sort((a,b)=>b.lengthSync().compareTo(a.lengthSync()));}if(mounted)setState((){});}
 @override void initState(){super.initState();SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);globeAnim=AnimationController(vsync:this,duration:const Duration(seconds:6))..repeat();loadVault();if(sessionUnlocked)InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true).then((a){if(mounted)setState(()=>allApps=a);}).catchError((_){});clockTimer=Timer.periodic(const Duration(seconds:1),(_){if(mounted&&!showIntro)setState(()=>now=DateTime.now());});}
 @override void dispose(){clockTimer?.cancel();xTimer?.cancel();globeAnim.dispose();scroll.dispose();tts.stop();for(final p in players)p.dispose();glass.dispose();super.dispose();}
 Widget movingMap(double s)=>RepaintBoundary(child:AnimatedBuilder(animation:globeAnim,builder:(c,_)=>CustomPaint(size:Size(s,s),painter:RadarPainter(globeAnim.value))));
@@ -87,20 +131,45 @@ void add(String t)=>addMany([t]);
 void addMany(List<String> ls){setState((){lines.addAll(ls);if(lines.length>900)lines.removeRange(0,lines.length-900);});WidgetsBinding.instance.addPostFrameCallback((_){if(scroll.hasClients)scroll.jumpTo(scroll.position.maxScrollExtent);});}
 void updateLive(){if(locked||filesMode)return;final l='ghost@hsisa:~\$ $input▌';setState((){if(live&&lines.isNotEmpty)lines[lines.length-1]=l;else{lines.add(l);live=true;}});}
 void removeLive(){if(live&&lines.isNotEmpty)setState(()=>lines.removeLast());live=false;}
-Future<void> typeOut(List<String> ls)async{for(final line in ls){if(!mounted)return;if(line.isEmpty){add('');continue;}if(line.length>70){add(line);hsisaSound();continue;}add('');for(var i=1;i<=line.length;i++){if(!mounted)return;setState(()=>lines[lines.length-1]=line.substring(0,i));if(i%3==0)hsisaSound();await Future.delayed(const Duration(milliseconds:14));}await Future.delayed(const Duration(milliseconds:90));}}
+Future<void> typeOut(List<String> ls)async{for(final line in ls){if(!mounted)return;if(line.isEmpty){add('');continue;}if(line.length>70){add(line);continue;}add('');for(var i=1;i<=line.length;i++){if(!mounted)return;setState(()=>lines[lines.length-1]=line.substring(0,i));await Future.delayed(const Duration(milliseconds:14));}await Future.delayed(const Duration(milliseconds:90));}}
 void press(String k){if(busy||showIntro)return;keySoundFor(k);setState(()=>pressedKey=k);Future.delayed(const Duration(milliseconds:130),(){if(mounted&&pressedKey==k)setState(()=>pressedKey='');});if(k=='⌫'){if(input.isNotEmpty)setState(()=>input=input.substring(0,input.length-1));}else if(k=='SPACE')setState(()=>input+=' ');else if(k=='⇧'){setState(()=>shift=!shift);return;}else if(k=='123'){setState(()=>kbMode=1);return;}else if(k=='#+='){setState(()=>kbMode=2);return;}else if(k=='ABC'){setState(()=>kbMode=0);return;}else setState(()=>input+=shift&&kbMode==0?k.toUpperCase():k);updateLive();}
 Future<void> speak()async{final h=DateTime.now().hour;final g=h<12?'Good morning':h<18?'Good afternoon':'Good evening';try{await tts.setLanguage('en-US');await tts.setPitch(0.7);await tts.setSpeechRate(0.45);await tts.speak('Access granted. Welcome back, Hsisa. $g.');}catch(_){}}
-Future<void> startReveal()async{speak();if(mounted)setState((){reveal=5;pcMode=true;});final h=now.hour,greet=h<12?'Good morning':h<18?'Good afternoon':'Good evening';await typeOut(['HSISA-UI','Access granted.','$greet, hsisa','System online :: secure channel','Apps loaded :: ${allApps.length}','Type /ch for commands','']);}
-Future<void> playIntro()async{setState((){showIntro=true;introPhase=0;reveal=0;wGrey='';wGreen='';});for(var i=0;i<14;i++){if(!mounted)return;playRate(0.65,0.5);await Future.delayed(const Duration(milliseconds:140));}if(!mounted)return;setState(()=>introPhase=2);const grey='HSISA-UI online hsisa';for(var i=1;i<=grey.length;i++){if(!mounted)return;setState(()=>wGrey=grey.substring(0,i));hsisaSound();await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:120));const gr='system online';for(var i=1;i<=gr.length;i++){if(!mounted)return;setState(()=>wGreen=gr.substring(0,i));hsisaSound();await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:250));if(!mounted)return;setState(()=>introPhase=3);shatter();await Future.delayed(const Duration(milliseconds:900));if(mounted)setState(()=>showIntro=false);await startReveal();}
-Future<void> submit()async{final text=input.trim();setState(()=>input='');if(!locked){removeLive();await runCommand(text);return;}if(!checkPw(text)){HapticFeedback.heavyImpact();setState(()=>lockMsg='ACCESS DENIED // TRY AGAIN');return;}if(exitMode){ghostArmed=false;sessionUnlocked=false;try{await home.invokeMethod('openHomeSettings');}catch(_){}if(mounted)Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>const ChatPage()),(r)=>false);return;}var isHome=false;try{isHome=await home.invokeMethod<bool>('requestHome')??false;}catch(_){}if(!isHome){setState(()=>lockMsg='ACCESS DENIED // SELECT HSISA AS HOME');return;}ghostArmed=true;sessionUnlocked=true;setState((){locked=false;showIntro=true;introPhase=0;reveal=0;});try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(_){}await playIntro();}
-Future<void> launchApp(dynamic app)async{if(busy){add('BUSY :: tsanna chwiya');return;}keySound();removeLive();setState((){busy=true;filesMode=false;xMode=false;xKeyboard=false;launchMode=true;pcMode=false;});xTimer?.cancel();final rnd=Random();String hex(int n)=>List.generate(n,(_)=>rnd.nextInt(16).toRadixString(16)).join();add('----- LAUNCH SEQUENCE :: ${app.name} ----- ${hex(16)}');for(var i=0;i<28;i++){if(!mounted)return;addMany(List.generate(7,(_)=>'handshake 192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)} token ${hex(18)} :: OK'));if(i%3==0)hsisaSound();await Future.delayed(const Duration(milliseconds:45));}try{await home.invokeMethod('allowOnce',{'package':app.packageName});}catch(_){}var opened=false;try{opened=await home.invokeMethod<bool>('launch',{'package':app.packageName})??false;}catch(e){add('LAUNCH ERROR :: $e');}if(!opened){try{await InstalledApps.startApp(app.packageName);opened=true;add('OPENED :: ${app.name}');}catch(e){add('MA T7ALCH :: ${app.name} (${app.packageName}) $e');}}else add('OPENED :: ${app.name}');if(mounted)setState((){busy=false;launchMode=false;pcMode=true;});}
+Future<void> startReveal()async{
+speak();
+if(mounted)setState((){reveal=5;pcMode=true;pcStage=0;});
+keySound();
+await Future.delayed(const Duration(milliseconds:650));
+if(!mounted)return;
+setState(()=>pcStage=1);
+keySound();
+await Future.delayed(const Duration(milliseconds:750));
+if(!mounted)return;
+setState(()=>pcStage=2);
+sendSound();
+await Future.delayed(const Duration(milliseconds:650));
+if(!mounted)return;
+setState(()=>pcStage=3);
+keySound();
+await Future.delayed(const Duration(milliseconds:450));
+if(!mounted)return;
+setState(()=>pcStage=4);
+keySound();
+await Future.delayed(const Duration(milliseconds:450));
+if(!mounted)return;
+setState(()=>pcStage=5);
+sendSound();
+final h=now.hour,greet=h<12?'Good morning':h<18?'Good afternoon':'Good evening';
+await typeOut(['HSISA-UI','Access granted.','$greet, hsisa','System online :: secure channel','Apps loaded :: ${allApps.length}','Type /ch for commands','']);}
+Future<void> playIntro()async{setState((){showIntro=true;introPhase=0;reveal=0;wGrey='';wGreen='';});for(var i=0;i<14;i++){if(!mounted)return;playRate(0.65,0.5);await Future.delayed(const Duration(milliseconds:140));}if(!mounted)return;setState(()=>introPhase=2);const grey='HSISA-UI online hsisa';for(var i=1;i<=grey.length;i++){if(!mounted)return;setState(()=>wGrey=grey.substring(0,i));await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:120));const gr='system online';for(var i=1;i<=gr.length;i++){if(!mounted)return;setState(()=>wGreen=gr.substring(0,i));await Future.delayed(const Duration(milliseconds:30));}await Future.delayed(const Duration(milliseconds:250));if(!mounted)return;setState(()=>introPhase=3);shatter();await Future.delayed(const Duration(milliseconds:900));if(mounted)setState(()=>showIntro=false);await startReveal();}
+Future<void> submit()async{sendSound();final text=input.trim();setState(()=>input='');if(!locked){removeLive();await runCommand(text);return;}if(!checkPw(text)){HapticFeedback.heavyImpact();setState(()=>lockMsg='ACCESS DENIED // TRY AGAIN');return;}if(exitMode){ghostArmed=false;sessionUnlocked=false;try{await home.invokeMethod('openHomeSettings');}catch(_){}if(mounted)Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>const ChatPage()),(r)=>false);return;}var isHome=false;try{isHome=await home.invokeMethod<bool>('requestHome')??false;}catch(_){}if(!isHome){setState(()=>lockMsg='ACCESS DENIED // SELECT HSISA AS HOME');return;}ghostArmed=true;sessionUnlocked=true;setState((){locked=false;showIntro=true;introPhase=0;reveal=0;});try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(_){}await playIntro();}
+Future<void> launchApp(dynamic app)async{if(busy){add('BUSY :: tsanna chwiya');return;}keySound();removeLive();setState((){busy=true;filesMode=false;xMode=false;xKeyboard=false;launchMode=true;pcMode=false;});xTimer?.cancel();final rnd=Random();String hex(int n)=>List.generate(n,(_)=>rnd.nextInt(16).toRadixString(16)).join();add('----- LAUNCH SEQUENCE :: ${app.name} ----- ${hex(16)}');for(var i=0;i<28;i++){if(!mounted)return;addMany(List.generate(7,(_)=>'handshake 192.168.${rnd.nextInt(255)}.${rnd.nextInt(255)} token ${hex(18)} :: OK'));await Future.delayed(const Duration(milliseconds:45));}try{await home.invokeMethod('allowOnce',{'package':app.packageName});}catch(_){}var opened=false;try{opened=await home.invokeMethod<bool>('launch',{'package':app.packageName})??false;}catch(e){add('LAUNCH ERROR :: $e');}if(!opened){try{await InstalledApps.startApp(app.packageName);opened=true;add('OPENED :: ${app.name}');}catch(e){add('MA T7ALCH :: ${app.name} (${app.packageName}) $e');}}else add('OPENED :: ${app.name}');if(mounted)setState((){busy=false;launchMode=false;pcMode=true;pcStage=5;});}
 List<dynamic> findApps(String code){code=code.toLowerCase().replaceAll(' ','');const alias={'tk':['tiktok','musically','trill'],'wp':['whatsapp'],'im':['instagram'],'yt':['youtube'],'fb':['facebook'],'tg':['telegram'],'sc':['snapchat'],'gm':['gmail'],'gc':['chrome'],'tm':['termux'],'nf':['netflix'],'sp':['spotify'],'dc':['discord'],'cm':['camera'],'gl':['gallery','photos'],'cl':['calculator'],'ck':['clock'],'st':['settings'],'ph':['phone'],'ms':['messages'],'mp':['maps'],'dr':['drive'],'ps':['playstore','googleplay']};final keys=alias[code]??[code];int score(dynamic a){final n=a.name.toLowerCase().replaceAll(' ',''),p=a.packageName.toLowerCase();var s=0;for(final k in keys){if(n==k)s+=100;if(n.startsWith(k))s+=80;if(n.contains(k))s+=60;if(p.contains(k))s+=40;}if(code.length>=2&&n.isNotEmpty&&n[0]==code[0]&&n[n.length-1]==code[code.length-1])s+=30;if(code.length>=2&&n.startsWith(code[0])&&n.contains(code[1]))s+=10;return s;}final scored=allApps.map((a)=>[score(a),a]).where((e)=>(e[0]as int)>0).toList()..sort((a,b)=>(b[0]as int).compareTo(a[0]as int));if(scored.isEmpty)return[];final best=scored.first[0]as int;return scored.where((e)=>(e[0]as int)>=best-10).map((e)=>e[1]).take(12).toList();}
 Future<void> toggleLock(dynamic app)async{List<dynamic> lp=[];try{lp=await home.invokeMethod<List<dynamic>>('getLocked')??[];}catch(_){}final pkgs=lp.map((e)=>e.toString()).toList();if(pkgs.contains(app.packageName)){pkgs.remove(app.packageName);add('🔓 UNLOCKED :: ${app.name}');}else{pkgs.add(app.packageName);add('🔒 LOCKED :: ${app.name}');try{await home.invokeMethod('openAccessibility');}catch(_){}}try{await home.invokeMethod('setLocked',{'packages':pkgs});}catch(_){}}
 void choose(List<dynamic> f,String a){pending=f;pendingAction=a;add('Found ${f.length} apps, type number:');for(var i=0;i<f.length;i++)add('${i+1}. ${f[i].name}');}
 Widget infoCircle(String l,String v,double part)=>SizedBox(width:104,height:104,child:Stack(alignment:Alignment.center,children:[CustomPaint(size:const Size(104,104),painter:ArcPainter(part)),Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(l,style:const TextStyle(color:infoBlue,fontFamily:'monospace',fontSize:11)),Text(v,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:24,fontWeight:FontWeight.bold))])]));
 Future<void> showAppInfo(dynamic app)async{List<dynamic> lp=[];try{lp=await home.invokeMethod<List<dynamic>>('getLocked')??[];}catch(_){}final isL=lp.contains(app.packageName),ts=app.installedTimestamp,inst=ts==null||ts==0?DateTime.now():DateTime.fromMillisecondsSinceEpoch(ts);if(!mounted)return;showDialog(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.black,insetPadding:EdgeInsets.zero,child:Container(width:double.infinity,height:double.infinity,color:Colors.black,padding:const EdgeInsets.fromLTRB(22,42,22,24),child:Column(children:[const Text('INFORMATION',style:TextStyle(color:infoBlue,fontFamily:'monospace',fontSize:22,letterSpacing:5)),const SizedBox(height:30),Container(width:190,height:190,decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:infoBlue,width:2)),child:app.icon==null?const Icon(Icons.apps,color:infoBlue,size:80):ClipOval(child:Padding(padding:const EdgeInsets.all(28),child:Image.memory(app.icon,fit:BoxFit.contain)))),const SizedBox(height:22),Text(app.name,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:24,fontWeight:FontWeight.bold)),const SizedBox(height:8),Text(app.packageName,style:const TextStyle(color:infoBlue,fontFamily:'monospace',fontSize:12)),const Spacer(),Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[infoCircle('VERSION','${app.versionCode}',0.72),infoCircle('YEAR','${inst.year}',0.55),infoCircle(isL?'LOCKED':'OPEN',app.isSystemApp==true?'SYS':'USR',isL?0.9:0.35)]),const SizedBox(height:24),Text('version: ${app.versionName}\ninstalled: ${inst.toString().substring(0,16)}',textAlign:TextAlign.center,style:const TextStyle(color:infoBlue,fontFamily:'monospace',height:1.6)),const SizedBox(height:18),Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[TextButton(onPressed:(){Navigator.pop(ctx);launchApp(app);},child:const Text('فتح',style:TextStyle(color:infoBlue,fontSize:18))),TextButton(onPressed:()async{Navigator.pop(ctx);await toggleLock(app);},child:Text(isL?'حل':'سد',style:const TextStyle(color:infoBlue,fontSize:18))),TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع',style:TextStyle(color:Colors.white70,fontSize:18)))])]))));}
 Future<bool> loadApps()async{try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(e){add('ERROR apps: $e');return false;}return allApps.isNotEmpty;}
-Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;cmdHistory.remove('/$text');cmdHistory.insert(0,'/$text');if(cmdHistory.length>20)cmdHistory.removeLast();if(lower=='x'){setState(()=>pcMode=false);toggleX();return;}if(lower=='pc'){await loadApps();setState(()=>pcMode=true);keySound();return;}if(lower=='clip'){final d=await Clipboard.getData('text/plain');add('CLIPBOARD :: ${d?.text??'khawi'}');return;}
+Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;if(text=='&&&'){final docs=await getApplicationDocumentsDirectory();await Directory('${docs.path}/hsisa_vault/.secrets').create(recursive:true);setState(()=>openFolder='.secrets');if(pcMode)openPcWin('Files');else setState(()=>filesMode=true);await loadVault();keySound();return;}cmdHistory.remove('/$text');cmdHistory.insert(0,'/$text');if(cmdHistory.length>20)cmdHistory.removeLast();if(lower=='x'){setState(()=>pcMode=false);toggleX();return;}if(lower=='pc'){await loadApps();setState((){pcMode=true;pcStage=5;});keySound();return;}if(lower=='clip'){final d=await Clipboard.getData('text/plain');add('CLIPBOARD :: ${d?.text??'khawi'}');return;}
 if(pending.isNotEmpty){final n=int.tryParse(text);if(n!=null&&n>=1&&n<=pending.length){final app=pending[n-1],act=pendingAction;pending=[];pendingAction='';if(act=='lock')await toggleLock(app);else if(act=='info')showAppInfo(app);else await launchApp(app);return;}pending=[];pendingAction='';}
 const exact={'k':'hsisa/','ch':'help','ms':'clear','c':'copy','kh':'khr','d':'flash','b':'sys','kt':'notes','md':'9fal list','a':'apps','h':'hal','sk':'sakat'};
 if(exact.containsKey(lower)){text=exact[lower]!;lower=text;}
@@ -118,7 +187,7 @@ if(lower=='flash'){var on=false;try{on=await home.invokeMethod<bool>('flash')??f
 if(lower=='sakat'){var s=false;try{s=await home.invokeMethod<bool>('sakat')??false;}catch(_){}add(s?'SILENT :: ON 🔇':'SILENT :: OFF 🔊');return;}
 if(lower=='sys'){var level=-1;try{level=await Battery().batteryLevel;}catch(_){}addMany(['BATTERY :: $level%','APPS :: ${allApps.length}']);return;}
 if(lower.startsWith('note ')){try{await home.invokeMethod('noteAdd',{'note':text.substring(5).trim()});add('NOTE SAVED 🔒');}catch(e){add('ERROR note: $e');}return;}
-if(lower=='notes'){var n='';try{n=await home.invokeMethod<String>('notesGet')??'';}catch(_){}if(n.trim().isEmpty)add('No notes. Use /n + text');else addMany(n.trim().split('\n'));return;}
+if(lower=='notes'){var n='';try{n=await home.invokeMethod<String>('notesGet')??'';}catch(_){}if(n.trim().isEmpty)add('No notes. Use /n + text');else{lastGen=n;addMany(n.trim().split('\n'));add('Type /c to copy all');}return;}
 if(lower=='hal'){try{await home.invokeMethod('setLocked',{'packages':<String>[]});}catch(_){}add('ALL APPS UNLOCKED 🔓');return;}
 if(lower.startsWith('hder ')||lower.startsWith('comment ')){final isCode=lower.startsWith('comment '),prompt=text.substring(text.indexOf(' ')+1).trim();setState(()=>busy=true);add('HSISA AI :: thinking...');final o=await aiText(prompt,system:isCode?'Reply with ONLY complete code, no explanation.':'أنت Hsisa داخل terminal. جاوب بالدارجة إلا هضر معاك بالدارجة.',tokens:isCode?3000:500);if(o==null)add('ERROR: server busy');else{if(isCode)lastGen=o;await typeOut(o.split('\n'));if(isCode)add('Type /c to copy');}if(mounted)setState(()=>busy=false);return;}
 if(!await loadApps())return;
@@ -137,13 +206,13 @@ Future<void> deletePath(String path,bool isDir)async{try{if(openFolder=='.trash'
 Future<void> restorePath(String path)async{try{var name=path.split('/').last;final i=name.indexOf('_');if(i>0)name=name.substring(i+1);await File(path).rename('${vault!.path}/$name');}catch(_){try{var name=path.split('/').last;final i=name.indexOf('_');if(i>0)name=name.substring(i+1);await Directory(path).rename('${vault!.path}/$name');}catch(_){}}await loadVault();}
 void fileMenu(String path,bool isDir){showDialog(context:context,builder:(ctx)=>AlertDialog(backgroundColor:const Color(0xFF111827),title:Text(path.split('/').last,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:14)),actions:[if(openFolder=='.trash')TextButton(onPressed:(){Navigator.pop(ctx);restorePath(path);},child:const Text('رجع')),TextButton(onPressed:(){Navigator.pop(ctx);renamePath(path,isDir);},child:const Text('سمي')),TextButton(onPressed:(){Navigator.pop(ctx);deletePath(path,isDir);},child:Text(openFolder=='.trash'?'مسح نهائي':'مسح',style:const TextStyle(color:Colors.redAccent))),TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع'))]));}
 Widget filesScreen()=>Container(color:Colors.black,padding:const EdgeInsets.fromLTRB(14,40,14,10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-Text(openFolder==null?'hsisa/':openFolder=='.trash'?'hsisa/trash/':'hsisa/$openFolder/',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:17,fontWeight:FontWeight.bold)),
+Text(openFolder==null?'hsisa/':openFolder=='.trash'?'hsisa/trash/':openFolder=='.secrets'?'hsisa/asrar/':'hsisa/$openFolder/',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:17,fontWeight:FontWeight.bold)),
 const SizedBox(height:10),
 Wrap(spacing:8,runSpacing:8,children:[vaultBtn('+ dossier',()async{final n=await askText('Dossier jdid','');if(n!=null&&n.isNotEmpty&&vault!=null){await Directory('${vault!.path}/$n').create(recursive:true);await loadVault();}}),vaultBtn('بحث',()async{final n=await askText('بحث','');setState(()=>searchQuery=(n??'').toLowerCase());await loadVault();}),if(searchQuery.isNotEmpty)vaultBtn('مسح البحث',(){setState(()=>searchQuery='');loadVault();}),vaultBtn(sortMode==0?'ترتيب: سمية':sortMode==1?'ترتيب: تاريخ':'ترتيب: حجم',(){setState(()=>sortMode=(sortMode+1)%3);loadVault();}),vaultBtn('سلة المحذوفات',(){setState(()=>openFolder='.trash');loadVault();}),if(openFolder!=null&&openFolder!='.trash')...[vaultBtn('+ photo',()=>addMedia(false)),vaultBtn('+ video',()=>addMedia(true)),vaultBtn('+ note',()async{final n=await askText('Note','');if(n!=null&&n.isNotEmpty&&vault!=null){await File('${vault!.path}/$openFolder/${DateTime.now().millisecondsSinceEpoch}.txt').writeAsString(n);await loadVault();}})]]),
 const SizedBox(height:12),
 if(openFolder!=null)InkWell(onTap:(){setState(()=>openFolder=null);loadVault();},child:Text('.. رجوع',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:16))),
 const SizedBox(height:10),
-Expanded(child:openFolder==null?(folders.isEmpty?const Text('خاوي، زيد dossier',style:TextStyle(color:Colors.white54,fontFamily:'monospace')):ListView(children:[for(final f in folders)ListTile(dense:true,leading:Icon(Icons.folder,color:purple),title:Text(f,style:const TextStyle(color:Colors.white,fontFamily:'monospace')),onTap:(){setState(()=>openFolder=f);loadVault();},onLongPress:()=>fileMenu('${vault!.path}/$f',true))])):(vaultFiles.isEmpty?const Text('خاوي',style:TextStyle(color:Colors.white54,fontFamily:'monospace')):ListView(children:[for(final file in vaultFiles)ListTile(dense:true,leading:Icon(file.path.endsWith('.jpg')||file.path.endsWith('.png')?Icons.image:file.path.endsWith('.mp4')?Icons.movie:Icons.description,color:purple),title:Text(file.path.split('/').last,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:12)),subtitle:Text('${(file.lengthSync()/1024).toStringAsFixed(1)} KB',style:const TextStyle(color:Colors.white38,fontSize:10)),onLongPress:()=>fileMenu(file.path,false),onTap:(){if(file.path.endsWith('.jpg')||file.path.endsWith('.png')){showDialog(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.black,insetPadding:EdgeInsets.zero,child:Stack(children:[Center(child:Image.file(file)),Positioned(top:30,right:12,child:Row(children:[IconButton(onPressed:()async{try{await Gal.putImage(file.path);}catch(_){}},icon:const Icon(Icons.download,color:Colors.white)),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white))]))])));}else if(file.path.endsWith('.txt')){showDialog(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.black,child:Padding(padding:const EdgeInsets.all(16),child:SingleChildScrollView(child:SelectableText(file.readAsStringSync(),style:const TextStyle(color:Colors.white,fontFamily:'monospace'))))));}})])))]));
+Expanded(child:openFolder==null?(folders.isEmpty?const Text('خاوي، زيد dossier',style:TextStyle(color:Colors.white54,fontFamily:'monospace')):ListView(children:[for(final f in folders)ListTile(dense:true,leading:Icon(Icons.folder,color:purple),title:Text(f,style:const TextStyle(color:Colors.white,fontFamily:'monospace')),onTap:(){setState(()=>openFolder=f);loadVault();},onLongPress:()=>fileMenu('${vault!.path}/$f',true))])):(vaultFiles.isEmpty?const Text('خاوي',style:TextStyle(color:Colors.white54,fontFamily:'monospace')):ListView(children:[for(final file in vaultFiles)ListTile(dense:true,leading:Icon(file.path.endsWith('.jpg')||file.path.endsWith('.png')?Icons.image:file.path.endsWith('.mp4')?Icons.movie:Icons.description,color:purple),title:Text(file.path.split('/').last,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:12)),subtitle:Text('${(file.lengthSync()/1024).toStringAsFixed(1)} KB',style:const TextStyle(color:Colors.white38,fontSize:10)),onLongPress:()=>fileMenu(file.path,false),onTap:(){if(file.path.endsWith('.jpg')||file.path.endsWith('.png')){showDialog(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.black,insetPadding:EdgeInsets.zero,child:Stack(children:[Center(child:Image.file(file)),Positioned(top:30,right:12,child:Row(children:[IconButton(onPressed:()async{try{await Gal.putImage(file.path);}catch(_){}},icon:const Icon(Icons.download,color:Colors.white)),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white))]))])));}else if(file.path.endsWith('.txt')){final txt=file.readAsStringSync();showDialog(context:context,builder:(ctx)=>Dialog(backgroundColor:Colors.black,insetPadding:const EdgeInsets.all(12),child:Container(color:Colors.black,padding:const EdgeInsets.all(14),child:Column(children:[Row(children:[Expanded(child:Text(file.path.split('/').last,style:TextStyle(color:purple,fontFamily:'monospace',fontSize:12))),IconButton(onPressed:()async{await Clipboard.setData(ClipboardData(text:txt));keySound();},icon:const Icon(Icons.copy,color:Colors.white)),IconButton(onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white))]),const SizedBox(height:10),Expanded(child:SingleChildScrollView(child:SelectableText(txt,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:12,height:1.4))))]))));}})])))]));
 Widget fullLines(List<String> src,Color color,double size){final shown=src.length>72?src.sublist(src.length-72):src;return Container(width:double.infinity,height:double.infinity,color:Colors.black,alignment:Alignment.topLeft,child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[for(final l in shown)Text(l.isEmpty?' ':l,maxLines:1,softWrap:false,overflow:TextOverflow.clip,textDirection:TextDirection.ltr,style:TextStyle(color:color,fontFamily:'monospace',fontSize:size,height:1.25))])));}
 Widget kbKey(String k,{int flex=1,bool accent=false}){final isPressed=pressedKey==k;final edge=isPressed?Colors.white:(pcMode?Colors.white38:purple.withOpacity(0.55));return Expanded(flex:flex,child:Padding(padding:const EdgeInsets.all(2),child:GestureDetector(onTapDown:(_)=>press(k),child:AnimatedContainer(duration:const Duration(milliseconds:90),height:pcMode?44:50,alignment:Alignment.center,decoration:BoxDecoration(color:isPressed?Colors.white:(pcMode?(accent?Colors.white.withOpacity(0.18):const Color(0xFF111111)):(accent?purple.withOpacity(0.35):const Color(0xFF141B2D))),border:Border.all(color:edge,width:isPressed?1.6:1),borderRadius:BorderRadius.circular(pcMode?2:10),boxShadow:isPressed?[BoxShadow(color:Colors.white.withOpacity(0.55),blurRadius:14)]:null),child:Text(k=='SPACE'?'':(shift&&kbMode==0&&k.length==1?k.toUpperCase():k),style:TextStyle(color:isPressed?Colors.black:Colors.white,fontFamily:'monospace',fontSize:pcMode?14:16,fontWeight:FontWeight.bold))))));}
 Widget keyboard(){const letters=[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m']];const nums=[['1','2','3','4','5','6','7','8','9','0'],['@','#','\$','%','&','-','+','(',')'],['*','"',"'",':',';','!','?']];const syms=[['~','`','|','•','√','π','÷','×','§','∆'],['€','£','¥','¢','^','°','=','{','}'],['\\','<','>','_','[',']']];final rows=kbMode==0?letters:kbMode==1?nums:syms;return Container(color:Colors.black,padding:const EdgeInsets.fromLTRB(4,6,4,8),child:Column(mainAxisSize:MainAxisSize.min,children:[Row(children:[for(final k in rows[0])kbKey(k)]),Row(children:[const SizedBox(width:10),for(final k in rows[1])kbKey(k),const SizedBox(width:10)]),Row(children:[kbKey(kbMode==0?'⇧':kbMode==1?'#+=':'123',flex:15,accent:true),for(final k in rows[2])kbKey(k,flex:10),kbKey('⌫',flex:15,accent:true)]),Row(children:[kbKey(kbMode==0?'123':'ABC',flex:2,accent:true),kbKey(','),kbKey('SPACE',flex:5),kbKey('.'),kbKey('/'),kbKey('_')])]));}
@@ -171,22 +240,22 @@ Widget pcScreen(){
 final hour=now.hour.toString().padLeft(2,'0'),min=now.minute.toString().padLeft(2,'0'),sec=now.second.toString().padLeft(2,'0');
 final cpu=0.35+0.3*sin(now.second/9).abs(),ram=0.45+0.2*cos(now.second/13).abs(),net=0.25+0.55*sin(now.second/5).abs();
 return Scaffold(backgroundColor:Colors.black,body:SafeArea(child:Stack(children:[Column(children:[
-Container(height:32,padding:const EdgeInsets.symmetric(horizontal:10),decoration:const BoxDecoration(border:Border(bottom:BorderSide(color:Colors.white38))),child:Row(children:[edexText('$hour:$min:$sec',size:12,color:Colors.white,bold:true),const SizedBox(width:12),edexText('HSISA-UI',size:11,color:Colors.white,bold:true),const Spacer(),const Icon(Icons.wifi,color:Colors.white,size:15),const SizedBox(width:9),const Icon(Icons.battery_full,color:Colors.white,size:17),const SizedBox(width:9),edexText('${now.day}/${now.month}',size:10,color:Colors.white)])),
+AnimatedOpacity(opacity:pcStage>=3?1:0,duration:const Duration(milliseconds:450),child:Container(height:32,padding:const EdgeInsets.symmetric(horizontal:10),decoration:const BoxDecoration(border:Border(bottom:BorderSide(color:Colors.white38))),child:Row(children:[edexText('$hour:$min:$sec',size:12,color:Colors.white,bold:true),const SizedBox(width:12),edexText('HSISA-UI',size:11,color:Colors.white,bold:true),const Spacer(),const Icon(Icons.wifi,color:Colors.white,size:15),const SizedBox(width:9),const Icon(Icons.battery_full,color:Colors.white,size:17),const SizedBox(width:9),edexText('${now.day}/${now.month}',size:10,color:Colors.white)]))),
 Expanded(flex:6,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-Container(width:68,padding:const EdgeInsets.all(6),decoration:const BoxDecoration(border:Border(right:BorderSide(color:Colors.white24))),child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+AnimatedOpacity(opacity:pcStage>=4?1:0,duration:const Duration(milliseconds:500),child:Container(width:68,padding:const EdgeInsets.all(6),decoration:const BoxDecoration(border:Border(right:BorderSide(color:Colors.white24))),child:SingleChildScrollView(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
 edexText('SYSTEM',size:9,color:Colors.white,bold:true),const SizedBox(height:8),
 statBar('CPU',cpu),statBar('RAM',ram),statBar('NET',net),
 edexText('APPS ${allApps.length}',size:8),edexText('USER hsisa',size:8),edexText('SEC armed',size:8),const SizedBox(height:10),
 edexBtn('MATRIX',Icons.code,(){setState(()=>pcMode=false);toggleX();}),
 edexBtn('FLASH',Icons.flashlight_on,()=>runCommand('d')),
 edexBtn('LOCK',Icons.lock,()=>runCommand('kh')),
-]))),
+])))),
 Expanded(child:Container(margin:const EdgeInsets.all(6),decoration:BoxDecoration(border:Border.all(color:Colors.white54),color:Colors.black),child:Column(children:[
 Container(height:26,padding:const EdgeInsets.symmetric(horizontal:8),decoration:const BoxDecoration(border:Border(bottom:BorderSide(color:Colors.white38))),child:Row(children:[edexText('TERMINAL',size:10,color:Colors.white,bold:true),const Spacer(),edexText('ghost@hsisa',size:8)])),
 Expanded(child:Directionality(textDirection:TextDirection.ltr,child:ListView.builder(controller:scroll,padding:const EdgeInsets.all(8),itemCount:lines.length,itemBuilder:(c,i){final l=lines[i];return Text(l.isEmpty?' ':l,textDirection:TextDirection.ltr,style:TextStyle(color:l.startsWith('ghost@')?Colors.white:Colors.white70,fontFamily:'monospace',fontSize:10.5,height:1.35));}))),
 Container(padding:const EdgeInsets.symmetric(horizontal:8,vertical:7),decoration:const BoxDecoration(border:Border(top:BorderSide(color:Colors.white38))),child:Align(alignment:Alignment.centerLeft,child:Text('ghost@hsisa:~\$ $input▌',style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:11,fontWeight:FontWeight.bold)))),
 ]))),
-Container(width:68,padding:const EdgeInsets.all(6),decoration:const BoxDecoration(border:Border(left:BorderSide(color:Colors.white24))),child:SingleChildScrollView(child:Column(children:[
+AnimatedOpacity(opacity:pcStage>=4?1:0,duration:const Duration(milliseconds:500),child:Container(width:68,padding:const EdgeInsets.all(6),decoration:const BoxDecoration(border:Border(left:BorderSide(color:Colors.white24))),child:SingleChildScrollView(child:Column(children:[
 edexText('WORLD',size:9,color:Colors.white,bold:true),const SizedBox(height:6),
 greyMap(56),const SizedBox(height:9),
 edexText('$hour:$min',size:12,color:Colors.white,bold:true),const SizedBox(height:8),
@@ -194,10 +263,10 @@ statBar('NET',net),statBar('AI',0.72),
 edexText('online',size:8),const SizedBox(height:10),
 edexBtn('GHOST',Icons.terminal,()=>setState(()=>pcMode=false)),
 edexBtn('SILENT',Icons.volume_off,()=>runCommand('sk')),
-]))),
+])))),
 ])),
 systemResult(),
-Expanded(flex:4,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+Expanded(flex:4,child:AnimatedSlide(offset:pcStage>=2?Offset.zero:const Offset(0,0.65),duration:const Duration(milliseconds:650),curve:Curves.easeOutCubic,child:AnimatedOpacity(opacity:pcStage>=2?1:0,duration:const Duration(milliseconds:450),child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
 Container(width:132,padding:const EdgeInsets.all(7),decoration:const BoxDecoration(border:Border(top:BorderSide(color:Colors.white38),right:BorderSide(color:Colors.white24))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
 edexText('FILES',size:10,color:Colors.white,bold:true),const SizedBox(height:8),
 Expanded(child:GridView.count(crossAxisCount:2,mainAxisSpacing:10,crossAxisSpacing:6,children:[
@@ -210,21 +279,22 @@ fileIcon(Icons.delete,'TRASH',(){setState(()=>openFolder='.trash');openPcWin('Fi
 ])),
 Expanded(child:Container(decoration:const BoxDecoration(border:Border(top:BorderSide(color:Colors.white38))),child:Column(children:[
 Padding(padding:const EdgeInsets.fromLTRB(8,6,8,0),child:Row(children:[edexText('KEYBOARD',size:10,color:Colors.white,bold:true),const Spacer(),edexText('EN',size:9)])),
-Expanded(child:SingleChildScrollView(child:Row(children:[Expanded(child:keyboard()),SizedBox(width:46,height:190,child:InkWell(onTap:(){playRate(0.7,1.0);submit();},child:Container(alignment:Alignment.center,decoration:BoxDecoration(border:Border.all(color:Colors.white54),color:Colors.white.withOpacity(0.10)),child:const Text('⏎',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)))))]))),
+Expanded(child:SingleChildScrollView(child:Row(children:[Expanded(child:keyboard()),SizedBox(width:46,height:190,child:InkWell(onTap:(){submit();},child:Container(alignment:Alignment.center,decoration:BoxDecoration(border:Border.all(color:Colors.white54),color:Colors.white.withOpacity(0.10)),child:const Text('⏎',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)))))]))),
 ]))),
-])),
+])))),
 if(pcWin.isNotEmpty&&pcMin)Align(alignment:Alignment.centerLeft,child:TextButton(onPressed:()=>setState(()=>pcMin=false),child:Text(pcWin,style:const TextStyle(color:Colors.white,fontFamily:'monospace')))),
-]),if(pcWin.isNotEmpty&&!pcMin)pcWindow()])));}
+]),if(pcStage<2)Center(child:AnimatedContainer(duration:const Duration(milliseconds:450),padding:const EdgeInsets.symmetric(horizontal:26,vertical:16),decoration:BoxDecoration(color:Colors.black,border:Border.all(color:Colors.white,width:1.5)),child:Text(pcStage==0?'HSISA-UI':'Welcome back, hsisa',style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:20,fontWeight:FontWeight.bold,letterSpacing:2)))),if(pcWin.isNotEmpty&&!pcMin)pcWindow()])));}
 Widget introScreen(){if(introPhase==3)return TweenAnimationBuilder<double>(tween:Tween(begin:0,end:1),duration:const Duration(milliseconds:900),builder:(c,t,_)=>Container(color:Colors.black,child:CustomPaint(size:Size.infinite,painter:ShatterPainter(t))));if(introPhase==2)return Container(color:Colors.black,alignment:Alignment.center,child:Directionality(textDirection:TextDirection.ltr,child:Column(mainAxisSize:MainAxisSize.min,children:[Container(padding:const EdgeInsets.symmetric(horizontal:18,vertical:9),decoration:BoxDecoration(border:Border.all(color:Colors.white)),child:Text(wGrey,style:const TextStyle(color:Colors.white,fontFamily:'monospace',fontSize:22,fontWeight:FontWeight.bold))),const SizedBox(height:12),Text(wGreen,style:const TextStyle(color:Colors.white70,fontFamily:'monospace',fontSize:17))])));return AnimatedBuilder(animation:globeAnim,builder:(c,_)=>RepaintBoundary(child:CustomPaint(size:Size.infinite,painter:MatrixPainter(globeAnim.value))));}
 void onBack(){if(pcMode){if(pcWin.isNotEmpty&&!pcMin){setState(()=>pcMin=true);return;}setState(()=>pcMode=false);return;}if(xMode){toggleX();return;}if(filesMode){if(openFolder!=null){setState(()=>openFolder=null);loadVault();}else setState(()=>filesMode=false);return;}}
 @override Widget build(BuildContext c){
 Widget page;
 if(pcMode&&!locked&&!showIntro){page=pcScreen();}
-else if(xMode){page=Scaffold(backgroundColor:Colors.black,body:Column(children:[Expanded(child:GestureDetector(onTap:()=>setState(()=>xKeyboard=!xKeyboard),child:fullLines(xLines,green,9))),if(xKeyboard)...[Container(width:double.infinity,color:Colors.black,padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text('ghost@hsisa:~\$ $input▌',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:15))),Row(children:[Expanded(child:keyboard()),SizedBox(width:64,height:214,child:InkWell(onTap:(){keySound();submit();},child:Container(alignment:Alignment.center,color:purple.withOpacity(0.25),child:Text('⏎',style:TextStyle(color:purple,fontSize:26)))))])]]));}
+else if(xMode){page=Scaffold(backgroundColor:Colors.black,body:Column(children:[Expanded(child:GestureDetector(onTap:()=>setState(()=>xKeyboard=!xKeyboard),child:fullLines(xLines,green,9))),if(xKeyboard)...[Container(width:double.infinity,color:Colors.black,padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text('ghost@hsisa:~\$ $input▌',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:15))),Row(children:[Expanded(child:keyboard()),SizedBox(width:64,height:214,child:InkWell(onTap:(){submit();},child:Container(alignment:Alignment.center,color:purple.withOpacity(0.25),child:Text('⏎',style:TextStyle(color:purple,fontSize:26)))))])]]));}
 else{page=Scaffold(backgroundColor:Colors.black,body:Column(children:[Expanded(child:showIntro?introScreen():locked?lockScreen():filesMode?filesScreen():Column(children:[if(!launchMode)welcome(),const SizedBox(height:8),Expanded(child:Directionality(textDirection:TextDirection.ltr,child:ListView.builder(controller:scroll,padding:const EdgeInsets.symmetric(horizontal:12),itemCount:lines.length,itemBuilder:(c,i){final l=lines[i],isP=l.startsWith('ghost@hsisa'),isE=l.contains('ERROR')||l.contains('not found')||l.contains('No app')||l.contains('DENIED');return Text(l.isEmpty?' ':l,textDirection:TextDirection.ltr,style:TextStyle(color:isE?Colors.redAccent:isP?purple:Colors.white,fontFamily:'monospace',fontSize:font,height:1.35));})))])),
 if(!showIntro&&!locked&&!filesMode)systemResult(),
 if(!showIntro)Container(width:double.infinity,margin:const EdgeInsets.fromLTRB(10,6,10,6),padding:const EdgeInsets.symmetric(horizontal:12,vertical:9),decoration:BoxDecoration(color:Colors.black,border:Border.all(color:purple.withOpacity(0.45)),borderRadius:BorderRadius.circular(16)),child:Text(locked?'':'ghost@hsisa:~\$ $input▌',style:TextStyle(color:purple,fontFamily:'monospace',fontSize:15,fontWeight:FontWeight.bold))),
-if(!showIntro)Row(children:[Expanded(child:keyboard()),SizedBox(width:64,height:214,child:InkWell(onTap:(){playRate(0.7,1.0);submit();},child:Container(alignment:Alignment.center,color:purple.withOpacity(0.35),child:Text('⏎',style:TextStyle(color:purple,fontSize:28,fontWeight:FontWeight.bold)))))])]));}
+if(!showIntro)Row(children:[Expanded(child:keyboard()),SizedBox(width:64,height:214,child:InkWell(onTap:(){submit();},child:Container(alignment:Alignment.center,color:purple.withOpacity(0.35),child:Text('⏎',style:TextStyle(color:purple,fontSize:28,fontWeight:FontWeight.bold)))))]),
+if(locked)const SizedBox(height:38)]));}
 return PopScope(canPop:false,onPopInvokedWithResult:(didPop,result){if(!didPop)onBack();},child:page);}}
 const continents=<List<List<double>>>[
 [[-168,66],[-140,70],[-125,71],[-110,68],[-95,69],[-85,66],[-80,62],[-78,58],[-65,50],[-60,46],[-70,42],[-74,39],[-76,35],[-80,32],[-81,26],[-84,30],[-89,29],[-94,29],[-97,26],[-97,22],[-94,18],[-90,21],[-87,21],[-83,9],[-79,9],[-83,15],[-90,14],[-97,16],[-102,20],[-105,23],[-110,24],[-114,30],[-117,33],[-122,37],[-124,46],[-130,54],[-145,60],[-158,58],[-165,60]],
@@ -259,17 +329,19 @@ if(cheekL||cheekR)return false;
 return true;}
 @override void paint(Canvas canvas,Size size){
 canvas.drawRect(Offset.zero&size,Paint()..shader=RadialGradient(center:Alignment.center,radius:1.1,colors:[const Color(0xFF063B1C),const Color(0xFF021A0C),Colors.black]).createShader(Offset.zero&size));
-const cell=15.0;
+const cell=11.0;
 final cols=(size.width/cell).ceil(),rows=(size.height/cell).ceil();
 final frame=(t*180).floor();
 for(var col=0;col<cols;col++){
-final speed=2+(col*7)%4;
-final head=((frame*speed~/3)+(col*37))%(rows+20)-10;
-for(var trail=0;trail<12;trail++){
+for(var stream=0;stream<2;stream++){
+if(stream==1&&col%2==1)continue;
+final speed=2+((col+stream*3)*7)%4;
+final head=((frame*speed~/3)+(col*37)+(stream*rows~/2))%(rows+24)-12;
+for(var trail=0;trail<20;trail++){
 final row=head-trail;
 if(row<0||row>=rows)continue;
-final level=trail==0?3:trail<3?1:0;
-painterFor(bitAt(col,row,frame~/2),level,12).paint(canvas,Offset(col*cell,row*cell));}}
+final level=trail==0?3:trail<4?1:0;
+painterFor(bitAt(col+stream*100,row,frame~/2),level,10).paint(canvas,Offset(col*cell,row*cell));}}}
 final skullW=min(size.width*0.80,size.height*0.52);
 final skullH=skullW*1.12;
 final startX=(size.width-skullW)/2;
