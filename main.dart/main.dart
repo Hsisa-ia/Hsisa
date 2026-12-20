@@ -428,8 +428,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   Timer? xTimer;
   late final AnimationController globeAnim;
   final scroll = ScrollController();
-  final introScroll = ScrollController();
-  final xScroll = ScrollController();
   final introLines = <String>[];
   final xLines = <String>[];
   final players = List.generate(12, (_) => AudioPlayer());
@@ -482,7 +480,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     super.initState();
     globeAnim = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 14),
+      duration: const Duration(seconds: 6),
     )..repeat();
     loadVault();
     if (sessionUnlocked) {
@@ -504,8 +502,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     xTimer?.cancel();
     globeAnim.dispose();
     scroll.dispose();
-    introScroll.dispose();
-    xScroll.dispose();
     tts.stop();
     for (final p in players) p.dispose();
     glass.dispose();
@@ -519,7 +515,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
         builder: (context, child) {
           return CustomPaint(
             size: Size(size, size),
-            painter: WorldMapPainter(globeAnim.value),
+            painter: RadarPainter(globeAnim.value),
           );
         },
       ),
@@ -545,9 +541,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
           xLines.add('${xCounter.toRadixString(16).padLeft(6, '0')} $body');
         }
         if (xLines.length > 100) xLines.removeRange(0, xLines.length - 100);
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (xScroll.hasClients) xScroll.jumpTo(xScroll.position.maxScrollExtent);
       });
     });
   }
@@ -666,11 +659,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     for (var i = 0; i < boot.length; i += 5) {
       if (!mounted) return;
       setState(() => introLines.addAll(boot.sublist(i, min(i + 5, boot.length))));
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (introScroll.hasClients) {
-          introScroll.jumpTo(introScroll.position.maxScrollExtent);
-        }
-      });
       keySound();
       final wait = (i + 5) * 20 - watch.elapsedMilliseconds;
       if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
@@ -1495,33 +1483,44 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget fullLines() {
-    return Expanded(
-      child: Container(
-        width: double.infinity,
-        color: Colors.black,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final fs = c.maxWidth / 36;
-            return ListView.builder(
-              controller: scroll,
-              padding: EdgeInsets.zero,
-              itemCount: lines.length,
-              itemBuilder: (context, i) => Text(
-                lines[i],
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  color: i % 7 == 0 ? Colors.white : purple,
-                  fontFamily: 'monospace',
-                  fontSize: fs,
-                  height: 1.15,
+  Widget codeLines(List<String> src, Color Function(int) colorOf) {
+    final shown = src.length > 48 ? src.sublist(src.length - 48) : src;
+    return Container(
+      width: double.infinity,
+      height: double.infinity,
+      color: Colors.black,
+      alignment: Alignment.bottomLeft,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < shown.length; i++)
+            SizedBox(
+              width: double.infinity,
+              child: FittedBox(
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  shown[i].isEmpty ? ' ' : shown[i],
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: colorOf(i),
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                    height: 1.25,
+                  ),
                 ),
               ),
-            );
-          },
-        ),
+            ),
+        ],
       ),
+    );
+  }
+
+  Widget fullLines() {
+    return Expanded(
+      child: codeLines(lines, (i) => i % 7 == 0 ? Colors.white : purple),
     );
   }
 
@@ -1532,31 +1531,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
           keySound();
           setState(() => xKeyboard = !xKeyboard);
         },
-        child: Container(
-          width: double.infinity,
-          color: Colors.black,
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final fs = c.maxWidth / 40;
-              return ListView.builder(
-                controller: xScroll,
-                padding: EdgeInsets.zero,
-                itemCount: xLines.length,
-                itemBuilder: (context, i) => Text(
-                  xLines[i],
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    color: i % 7 == 0 ? Colors.white : purple,
-                    fontFamily: 'monospace',
-                    fontSize: fs,
-                    height: 1.15,
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
+        child: codeLines(xLines, (i) => i % 7 == 0 ? Colors.white : purple),
       ),
     );
   }
@@ -1666,53 +1641,40 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   }
 
   Widget welcome() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text('$wGrey${wGreen.isEmpty ? '▌' : ''}',
-            style: const TextStyle(
-                color: Color(0xFF9CA3AF), fontFamily: 'monospace', fontSize: 21)),
-        const SizedBox(height: 14),
-        Text(wGreen.isEmpty ? ' ' : '$wGreen▌',
-            style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 19)),
-      ],
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$wGrey${wGreen.isEmpty ? '▌' : ''}',
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  color: Color(0xFF9CA3AF), fontFamily: 'monospace', fontSize: 21)),
+          const SizedBox(height: 14),
+          Text(wGreen.isEmpty ? ' ' : '$wGreen▌',
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: green, fontFamily: 'monospace', fontSize: 19)),
+        ],
+      ),
     );
   }
 
   Widget introScreen() {
     if (introPhase == 0) {
+      return codeLines(introLines, (_) => Colors.redAccent);
+    }
+    if (introPhase == 2) {
       return Container(
         color: Colors.black,
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(4, 40, 4, 6),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final fs = c.maxWidth / 34;
-            return ListView.builder(
-              controller: introScroll,
-              padding: EdgeInsets.zero,
-              itemCount: introLines.length,
-              itemBuilder: (context, i) => SizedBox(
-                width: c.maxWidth,
-                child: Text(
-                  introLines[i],
-                  maxLines: 1,
-                  softWrap: false,
-                  textAlign: TextAlign.left,
-                  style: TextStyle(
-                      color: Colors.redAccent,
-                      fontFamily: 'monospace',
-                      fontSize: fs,
-                      height: 1.25),
-                ),
-              ),
-            );
-          },
-        ),
+        height: double.infinity,
+        alignment: Alignment.center,
+        child: welcome(),
       );
-    }
-    if (introPhase == 2) {
-      return Container(color: Colors.black, alignment: Alignment.center, child: welcome());
     }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -1721,11 +1683,16 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       builder: (context, t, child) {
         return Container(
           color: Colors.black,
+          width: double.infinity,
+          height: double.infinity,
           child: Stack(children: [
             Positioned.fill(
               child: Transform.translate(
                 offset: Offset(0, t * 260),
-                child: Opacity(opacity: 1 - t, child: Center(child: welcome())),
+                child: Opacity(
+                  opacity: 1 - t,
+                  child: Align(alignment: Alignment.center, child: welcome()),
+                ),
               ),
             ),
             Positioned.fill(child: CustomPaint(painter: ShatterPainter(t))),
@@ -1927,93 +1894,156 @@ class ClockPainter extends CustomPainter {
   bool shouldRepaint(ClockPainter old) => old.now != now || old.color != color;
 }
 
-class WorldMapPainter extends CustomPainter {
+class RadarPainter extends CustomPainter {
   final double t;
-  WorldMapPainter(this.t);
+  RadarPainter(this.t);
+
+  static const blue = Color(0xFF29B6F6);
 
   static const continents = <List<Offset>>[
-    [Offset(0.04,0.30),Offset(0.10,0.18),Offset(0.20,0.14),Offset(0.27,0.20),Offset(0.25,0.30),Offset(0.20,0.38),Offset(0.16,0.44),Offset(0.13,0.40),Offset(0.07,0.38)],
-    [Offset(0.20,0.48),Offset(0.27,0.46),Offset(0.31,0.55),Offset(0.28,0.72),Offset(0.24,0.80),Offset(0.21,0.66),Offset(0.19,0.55)],
-    [Offset(0.44,0.24),Offset(0.50,0.17),Offset(0.56,0.20),Offset(0.54,0.30),Offset(0.48,0.33),Offset(0.44,0.30)],
-    [Offset(0.45,0.36),Offset(0.54,0.34),Offset(0.59,0.42),Offset(0.57,0.62),Offset(0.52,0.72),Offset(0.47,0.60),Offset(0.44,0.46)],
-    [Offset(0.56,0.20),Offset(0.72,0.13),Offset(0.88,0.18),Offset(0.90,0.30),Offset(0.80,0.42),Offset(0.72,0.52),Offset(0.68,0.40),Offset(0.60,0.38),Offset(0.55,0.30)],
-    [Offset(0.78,0.58),Offset(0.88,0.56),Offset(0.92,0.66),Offset(0.86,0.74),Offset(0.78,0.70)],
+    [Offset(0.03,0.34),Offset(0.06,0.27),Offset(0.10,0.22),Offset(0.14,0.20),Offset(0.18,0.16),Offset(0.23,0.15),Offset(0.27,0.18),Offset(0.28,0.23),Offset(0.25,0.27),Offset(0.26,0.31),Offset(0.23,0.34),Offset(0.20,0.39),Offset(0.17,0.42),Offset(0.15,0.46),Offset(0.13,0.43),Offset(0.10,0.41),Offset(0.06,0.39),Offset(0.04,0.37)],
+    [Offset(0.28,0.16),Offset(0.32,0.13),Offset(0.34,0.17),Offset(0.31,0.22),Offset(0.28,0.20)],
+    [Offset(0.19,0.47),Offset(0.23,0.45),Offset(0.27,0.47),Offset(0.30,0.52),Offset(0.29,0.58),Offset(0.27,0.66),Offset(0.25,0.75),Offset(0.23,0.80),Offset(0.22,0.72),Offset(0.21,0.62),Offset(0.19,0.55),Offset(0.18,0.50)],
+    [Offset(0.43,0.28),Offset(0.45,0.23),Offset(0.48,0.20),Offset(0.51,0.18),Offset(0.54,0.20),Offset(0.55,0.24),Offset(0.53,0.28),Offset(0.55,0.31),Offset(0.52,0.34),Offset(0.49,0.33),Offset(0.47,0.35),Offset(0.45,0.32),Offset(0.43,0.31)],
+    [Offset(0.44,0.37),Offset(0.48,0.35),Offset(0.53,0.35),Offset(0.57,0.38),Offset(0.59,0.43),Offset(0.57,0.50),Offset(0.56,0.58),Offset(0.54,0.66),Offset(0.52,0.71),Offset(0.50,0.65),Offset(0.48,0.57),Offset(0.46,0.50),Offset(0.44,0.44),Offset(0.43,0.40)],
+    [Offset(0.58,0.62),Offset(0.60,0.64),Offset(0.59,0.70),Offset(0.57,0.67)],
+    [Offset(0.55,0.27),Offset(0.58,0.21),Offset(0.64,0.16),Offset(0.72,0.13),Offset(0.80,0.13),Offset(0.87,0.16),Offset(0.90,0.21),Offset(0.88,0.27),Offset(0.84,0.30),Offset(0.85,0.35),Offset(0.81,0.38),Offset(0.78,0.44),Offset(0.75,0.50),Offset(0.73,0.44),Offset(0.70,0.47),Offset(0.68,0.40),Offset(0.64,0.42),Offset(0.62,0.47),Offset(0.60,0.40),Offset(0.57,0.36),Offset(0.58,0.31),Offset(0.55,0.30)],
+    [Offset(0.72,0.52),Offset(0.76,0.51),Offset(0.79,0.55),Offset(0.76,0.58),Offset(0.72,0.56)],
+    [Offset(0.79,0.60),Offset(0.84,0.58),Offset(0.89,0.60),Offset(0.91,0.65),Offset(0.88,0.70),Offset(0.83,0.71),Offset(0.79,0.68),Offset(0.78,0.64)],
+    [Offset(0.92,0.74),Offset(0.94,0.76),Offset(0.92,0.79),Offset(0.91,0.76)],
   ];
 
   static const dots = [
     Offset(0.16, 0.30),
-    Offset(0.25, 0.60),
+    Offset(0.24, 0.60),
     Offset(0.50, 0.48),
     Offset(0.68, 0.32),
-    Offset(0.85, 0.64),
+    Offset(0.84, 0.64),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final outer = Rect.fromLTWH(1, 1, size.width - 2, size.height - 2);
-    final inner = Rect.fromLTWH(9, 9, size.width - 18, size.height - 18);
-    final frame = Paint()
-      ..color = const Color(0xFF9CA3AF)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    canvas.drawRect(outer, frame);
-    canvas.drawRect(inner, frame);
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = size.width / 2 - 13;
+    canvas.drawCircle(center, r, Paint()..color = const Color(0xFF02141F));
     canvas.save();
-    canvas.clipRect(inner);
-    final shift = -t * inner.width;
-    for (final copy in [shift, shift + inner.width]) {
-      for (final continent in continents) {
-        final path = Path();
-        for (var i = 0; i < continent.length; i++) {
-          final point = Offset(
-            inner.left + copy + continent[i].dx * inner.width,
-            inner.top + continent[i].dy * inner.height,
-          );
-          if (i == 0) {
-            path.moveTo(point.dx, point.dy);
-          } else {
-            path.lineTo(point.dx, point.dy);
-          }
-        }
-        path.close();
-        canvas.drawPath(
-          path,
-          Paint()..color = const Color(0xFF6B7280),
-        );
-        canvas.drawPath(
-          path,
-          Paint()
-            ..color = const Color(0xFFD1D5DB)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.3,
-        );
-      }
-      for (var i = 0; i < dots.length; i++) {
-        final blink = (sin(t * pi * 8 + i * 1.7) + 1) / 2;
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: r)));
+    final grid = Paint()
+      ..color = blue.withOpacity(0.16)
+      ..strokeWidth = 0.7;
+    for (var i = 1; i < 10; i++) {
+      final p = i * size.width / 10;
+      canvas.drawLine(Offset(p, 0), Offset(p, size.height), grid);
+      canvas.drawLine(Offset(0, p), Offset(size.width, p), grid);
+    }
+    final mapRect = Rect.fromLTWH(
+      center.dx - r * 0.96,
+      center.dy - r * 0.82,
+      r * 1.92,
+      r * 1.64,
+    );
+    for (final continent in continents) {
+      final path = Path();
+      for (var i = 0; i < continent.length; i++) {
         final point = Offset(
-          inner.left + copy + dots[i].dx * inner.width,
-          inner.top + dots[i].dy * inner.height,
+          mapRect.left + continent[i].dx * mapRect.width,
+          mapRect.top + continent[i].dy * mapRect.height,
         );
-        canvas.drawCircle(
-          point,
-          3.2,
-          Paint()..color = const Color(0xFF29B6F6).withOpacity(0.15 + blink * 0.85),
-        );
-        canvas.drawCircle(
-          point,
-          6.5,
-          Paint()
-            ..color = const Color(0xFF29B6F6).withOpacity(blink * 0.35)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2,
-        );
+        if (i == 0) {
+          path.moveTo(point.dx, point.dy);
+        } else {
+          path.lineTo(point.dx, point.dy);
+        }
       }
+      path.close();
+      canvas.drawPath(path, Paint()..color = blue.withOpacity(0.38));
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = blue
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1,
+      );
+    }
+    final sweep = t * pi * 2 - pi / 2;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: r),
+      sweep - 0.85,
+      0.85,
+      true,
+      Paint()
+        ..shader = SweepGradient(
+          startAngle: sweep - 0.85,
+          endAngle: sweep,
+          colors: [blue.withOpacity(0), blue.withOpacity(0.42)],
+        ).createShader(Rect.fromCircle(center: center, radius: r)),
+    );
+    canvas.drawLine(
+      center,
+      center + Offset(cos(sweep) * r, sin(sweep) * r),
+      Paint()..color = blue..strokeWidth = 1.6,
+    );
+    final ring = Paint()
+      ..color = blue.withOpacity(0.65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final f in [0.25, 0.5, 0.75, 1.0]) {
+      canvas.drawCircle(center, r * f, ring);
+    }
+    for (var i = 0; i < 12; i++) {
+      final a = i * pi / 6;
+      canvas.drawLine(
+        center,
+        center + Offset(cos(a) * r, sin(a) * r),
+        Paint()..color = blue.withOpacity(0.35)..strokeWidth = 0.8,
+      );
+    }
+    for (var i = 0; i < dots.length; i++) {
+      final blink = (sin(t * pi * 10 + i * 1.7) + 1) / 2;
+      final point = Offset(
+        mapRect.left + dots[i].dx * mapRect.width,
+        mapRect.top + dots[i].dy * mapRect.height,
+      );
+      canvas.drawCircle(
+        point,
+        2.8,
+        Paint()..color = Colors.white.withOpacity(0.2 + blink * 0.8),
+      );
+      canvas.drawCircle(
+        point,
+        6,
+        Paint()
+          ..color = blue.withOpacity(blink * 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1,
+      );
     }
     canvas.restore();
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..color = blue
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+    for (var i = 0; i < 36; i++) {
+      final deg = i * 10;
+      final a = deg * pi / 180 - pi / 2;
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$deg',
+          style: TextStyle(color: blue, fontFamily: 'monospace', fontSize: size.width / 26),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final p = center + Offset(cos(a) * (r + 7), sin(a) * (r + 7));
+      tp.paint(canvas, p - Offset(tp.width / 2, tp.height / 2));
+    }
   }
 
   @override
-  bool shouldRepaint(WorldMapPainter old) => old.t != t;
+  bool shouldRepaint(RadarPainter old) => old.t != t;
 }
 
 class ArcPainter extends CustomPainter {
