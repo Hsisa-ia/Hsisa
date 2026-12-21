@@ -1,40 +1,31 @@
 name: Build Hsisa APK
-
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Download project
         uses: actions/checkout@v4
-
       - name: Install Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-
       - name: Create Flutter app
         run: flutter create --org com.hsisa --project-name hsisa app
-
       - name: Add Hsisa code
         run: cp main.dart/main.dart app/lib/main.dart
-
       - name: Add packages
         working-directory: app
         run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image webview_flutter
-
       - name: Add new app icon
         working-directory: app
         run: |
@@ -42,11 +33,9 @@ jobs:
           cp ../icon.jpg assets/icon.jpg
           flutter pub add --dev flutter_launcher_icons
           printf '\nflutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: "assets/icon.jpg"\n  min_sdk_android: 21\n' >> pubspec.yaml
-
       - name: Generate app icon
         working-directory: app
         run: dart run flutter_launcher_icons
-
       - name: Add keyboard sound
         working-directory: app
         run: |
@@ -60,7 +49,6 @@ jobs:
               text = text.replace('  uses-material-design: true\n', '  uses-material-design: true\n  assets:\n    - assets/key.mp3\n    - assets/glass.mp3\n', 1)
               open(path, 'w').write(text)
           "
-
       - name: Add internet permission and launcher
         run: |
           python3 -c "
@@ -95,12 +83,10 @@ jobs:
               android:accessibilityFeedbackType="feedbackGeneric"
               android:notificationTimeout="100" />
           EOF
-
       - name: Add home role channel
         run: |
           cat > app/android/app/src/main/kotlin/com/hsisa/hsisa/MainActivity.kt << 'EOF'
           package com.hsisa.hsisa
-
           import android.app.role.RoleManager
           import android.content.Context
           import android.content.Intent
@@ -111,166 +97,44 @@ jobs:
           import io.flutter.embedding.android.FlutterFragmentActivity
           import io.flutter.embedding.engine.FlutterEngine
           import io.flutter.plugin.common.MethodChannel
-
           class MainActivity : FlutterFragmentActivity() {
               private var pendingResult: MethodChannel.Result? = null
               private var flashOn = false
-
               override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
                   super.configureFlutterEngine(flutterEngine)
                   val prefs = getSharedPreferences("ghost", Context.MODE_PRIVATE)
-                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hsisa/home")
-                      .setMethodCallHandler { call, result ->
-                          when (call.method) {
-                              "launch" -> {
-                                  val pkg = call.argument<String>("package") ?: ""
-                                  try {
-                                      val intent = packageManager.getLaunchIntentForPackage(pkg)
-                                      if (intent == null) {
-                                          result.success(false)
-                                      } else {
-                                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                          startActivity(intent)
-                                          result.success(true)
-                                      }
-                                  } catch (e: Exception) {
-                                      result.success(false)
-                                  }
-                              }
-                              "requestHome" -> {
-                                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                      val rm = getSystemService(RoleManager::class.java)
-                                      if (rm.isRoleHeld(RoleManager.ROLE_HOME)) {
-                                          result.success(true)
-                                      } else if (rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                                          pendingResult = result
-                                          startActivityForResult(
-                                              rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 42)
-                                      } else {
-                                          result.success(false)
-                                      }
-                                  } else {
-                                      result.success(false)
-                                  }
-                              }
-                              "openHomeSettings" -> {
-                                  try {
-                                      startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
-                                  } catch (e: Exception) {
-                                      startActivity(Intent(Settings.ACTION_SETTINGS))
-                                  }
-                                  result.success(true)
-                              }
-                              "flash" -> {
-                                  try {
-                                      val cm = getSystemService(CameraManager::class.java)
-                                      val id = cm.cameraIdList.firstOrNull {
-                                          cm.getCameraCharacteristics(it)
-                                              .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                                      }
-                                      if (id != null) {
-                                          flashOn = !flashOn
-                                          cm.setTorchMode(id, flashOn)
-                                      }
-                                      result.success(flashOn)
-                                  } catch (e: Exception) {
-                                      result.success(false)
-                                  }
-                              }
-                              "sakat" -> {
-                                  try {
-                                      val am = getSystemService(AudioManager::class.java)
-                                      val silent = am.ringerMode != AudioManager.RINGER_MODE_SILENT
-                                      am.ringerMode = if (silent)
-                                          AudioManager.RINGER_MODE_SILENT
-                                      else
-                                          AudioManager.RINGER_MODE_NORMAL
-                                      result.success(silent)
-                                  } catch (e: Exception) {
-                                      result.success(false)
-                                  }
-                              }
-                              "setLocked" -> {
-                                  val list = call.argument<List<String>>("packages") ?: emptyList()
-                                  prefs.edit().putStringSet("locked", list.toSet()).apply()
-                                  result.success(true)
-                              }
-                              "getLocked" -> {
-                                  result.success(prefs.getStringSet("locked", emptySet())?.toList() ?: emptyList<String>())
-                              }
-                              "consumeLock" -> {
-                                  val v = prefs.getBoolean("pendingLock", false)
-                                  prefs.edit().putBoolean("pendingLock", false).apply()
-                                  result.success(v)
-                              }
-                              "allowOnce" -> {
-                                  val pkg = call.argument<String>("package") ?: ""
-                                  prefs.edit().putString("allowedPkg", pkg).apply()
-                                  result.success(true)
-                              }
-                              "noteAdd" -> {
-                                  val old = prefs.getString("notes", "") ?: ""
-                                  val note = call.argument<String>("note") ?: ""
-                                  prefs.edit().putString("notes", old + note + "\n").apply()
-                                  result.success(true)
-                              }
-                              "notesGet" -> {
-                                  result.success(prefs.getString("notes", "") ?: "")
-                              }
-                              "openAccessibility" -> {
-                                  startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                  result.success(true)
-                              }
-                              else -> result.notImplemented()
-                          }
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hsisa/home").setMethodCallHandler { call, result ->
+                      when (call.method) {
+                          "launch" -> { val pkg = call.argument<String>("package") ?: ""; try { val intent = packageManager.getLaunchIntentForPackage(pkg); if (intent == null) { result.success(false) } else { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); result.success(true) } } catch (e: Exception) { result.success(false) } }
+                          "requestHome" -> { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { val rm = getSystemService(RoleManager::class.java); if (rm.isRoleHeld(RoleManager.ROLE_HOME)) { result.success(true) } else if (rm.isRoleAvailable(RoleManager.ROLE_HOME)) { pendingResult = result; startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 42) } else { result.success(false) } } else { result.success(false) } }
+                          "openHomeSettings" -> { try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) } result.success(true) }
+                          "flash" -> { try { val cm = getSystemService(CameraManager::class.java); val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }; if (id != null) { flashOn = !flashOn; cm.setTorchMode(id, flashOn) } result.success(flashOn) } catch (e: Exception) { result.success(false) } }
+                          "sakat" -> { try { val am = getSystemService(AudioManager::class.java); val silent = am.ringerMode != AudioManager.RINGER_MODE_SILENT; am.ringerMode = if (silent) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL; result.success(silent) } catch (e: Exception) { result.success(false) } }
+                          "setLocked" -> { val list = call.argument<List<String>>("packages") ?: emptyList(); prefs.edit().putStringSet("locked", list.toSet()).apply(); result.success(true) }
+                          "getLocked" -> { result.success(prefs.getStringSet("locked", emptySet())?.toList() ?: emptyList<String>()) }
+                          "consumeLock" -> { val v = prefs.getBoolean("pendingLock", false); prefs.edit().putBoolean("pendingLock", false).apply(); result.success(v) }
+                          "allowOnce" -> { val pkg = call.argument<String>("package") ?: ""; prefs.edit().putString("allowedPkg", pkg).apply(); result.success(true) }
+                          "noteAdd" -> { val old = prefs.getString("notes", "") ?: ""; val note = call.argument<String>("note") ?: ""; prefs.edit().putString("notes", old + note + "\n").apply(); result.success(true) }
+                          "notesGet" -> { result.success(prefs.getString("notes", "") ?: "") }
+                          "openAccessibility" -> { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); result.success(true) }
+                          else -> result.notImplemented()
                       }
-              }
-
-              override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-                  super.onActivityResult(requestCode, resultCode, data)
-                  if (requestCode == 42) {
-                      val rm = getSystemService(RoleManager::class.java)
-                      val held = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                          rm.isRoleHeld(RoleManager.ROLE_HOME)
-                      pendingResult?.success(held)
-                      pendingResult = null
                   }
               }
+              override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) { super.onActivityResult(requestCode, resultCode, data); if (requestCode == 42) { val rm = getSystemService(RoleManager::class.java); val held = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && rm.isRoleHeld(RoleManager.ROLE_HOME); pendingResult?.success(held); pendingResult = null } }
           }
           EOF
           cat > app/android/app/src/main/kotlin/com/hsisa/hsisa/GhostAccessibilityService.kt << 'EOF'
           package com.hsisa.hsisa
-
           import android.accessibilityservice.AccessibilityService
           import android.content.Context
           import android.content.Intent
           import android.view.accessibility.AccessibilityEvent
-
           class GhostAccessibilityService : AccessibilityService() {
-              override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-                  if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-                  val pkg = event.packageName?.toString() ?: return
-                  if (pkg == packageName) return
-                  val prefs = getSharedPreferences("ghost", Context.MODE_PRIVATE)
-                  val locked = prefs.getStringSet("locked", emptySet()) ?: emptySet()
-                  val allowed = prefs.getString("allowedPkg", "") ?: ""
-                  if (locked.contains(pkg)) {
-                      if (pkg == allowed) return
-                      prefs.edit().putBoolean("pendingLock", true).apply()
-                      val intent = Intent(this, MainActivity::class.java)
-                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                      startActivity(intent)
-                  } else {
-                      if (allowed.isNotEmpty()) {
-                          prefs.edit().putString("allowedPkg", "").apply()
-                      }
-                  }
-              }
-
+              override fun onAccessibilityEvent(event: AccessibilityEvent?) { if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return; val pkg = event.packageName?.toString() ?: return; if (pkg == packageName) return; val prefs = getSharedPreferences("ghost", Context.MODE_PRIVATE); val locked = prefs.getStringSet("locked", emptySet()) ?: emptySet(); val allowed = prefs.getString("allowedPkg", "") ?: ""; if (locked.contains(pkg)) { if (pkg == allowed) return; prefs.edit().putBoolean("pendingLock", true).apply(); val intent = Intent(this, MainActivity::class.java); intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP); startActivity(intent) } else { if (allowed.isNotEmpty()) { prefs.edit().putString("allowedPkg", "").apply() } } }
               override fun onInterrupt() {}
           }
           EOF
-
       - name: Disable Android lint check
         run: |
           python3 -c "
@@ -280,7 +144,19 @@ jobs:
               text = text.replace('android {', 'android {\n    lint {\n        abortOnError = false\n        checkReleaseBuilds = false\n    }', 1)
               open(path, 'w').write(text)
           "
-
+      - name: Fix NDK
+        run: |
+          rm -rf /usr/local/lib/android/sdk/ndk/28.2.13676358
+          yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.0.12077973" || true
+          python3 -c "
+          path = 'app/android/app/build.gradle.kts'
+          text = open(path).read()
+          text = text.replace('ndkVersion = \"28.2.13676358\"', 'ndkVersion = \"27.0.12077973\"')
+          if 'ndkVersion' not in text:
+              text = text.replace('android {', 'android {\n    ndkVersion = \"27.0.12077973\"', 1)
+          open(path, 'w').write(text)
+          print('NDK fixed')
+          "
       - name: Build APK
         working-directory: app
         env:
@@ -288,7 +164,6 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: flutter build apk --release --dart-define=GEMINI_API_KEY=$GEMINI_API_KEY --dart-define=GROQ_API_KEY=$GROQ_API_KEY --dart-define=OPENROUTER_API_KEY=$OPENROUTER_API_KEY
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
