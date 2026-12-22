@@ -41,7 +41,25 @@ jobs:
             echo "ERROR: main.dart not found!"
             exit 1
           fi
-          wc -l app/lib/main.dart
+          # --- NEW: copy all other dart files ---
+          if [ -f "main.dart/ghost.dart" ]; then
+            cp main.dart/ghost.dart app/lib/ghost.dart
+            echo "Copied ghost.dart"
+          fi
+          if [ -f "main.dart/chat.dart" ]; then
+            cp main.dart/chat.dart app/lib/chat.dart
+            echo "Copied chat.dart"
+          fi
+          if [ -f "main.dart/painters.dart" ]; then
+            cp main.dart/painters.dart app/lib/painters.dart
+            echo "Copied painters.dart"
+          fi
+          if [ -f "main.dart/magic.dart" ]; then
+            cp main.dart/magic.dart app/lib/magic.dart
+            echo "Copied magic.dart"
+          fi
+          ls -l app/lib/
+          wc -l app/lib/*.dart
 
       - name: Add packages
         working-directory: app
