@@ -261,3 +261,182 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     }
     updateLive();
   }
+    Future<void> speak() async {
+    final h = DateTime.now().hour;
+    try {
+      await tts.setLanguage('en-US');
+      await tts.setPitch(0.7);
+      await tts.setSpeechRate(0.45);
+      await tts.speak(
+          'Access granted. Welcome back, Hsisa. ${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}.');
+    } catch (_) {}
+  }
+
+  Future<void> startReveal() async {
+    speak();
+    if (mounted) {
+      setState(() {
+        pcMode = true;
+        pcStage = 5;
+      });
+    }
+    final h = now.hour;
+    await typeOut([
+      'HSISA-UI',
+      'Access granted.',
+      '${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}, hsisa',
+      'System online :: secure channel',
+      'Apps loaded :: ${allApps.length}',
+      'Type /ch for commands',
+      ''
+    ]);
+  }
+
+  Future<void> submit() async {
+    sendSound();
+    final text = input.trim();
+    setState(() => input = '');
+    if (!locked) {
+      removeLive();
+      await runCommand(text);
+      return;
+    }
+    if (!checkPw(text)) {
+      HapticFeedback.heavyImpact();
+      setState(() => lockMsg = 'ACCESS DENIED // TRY AGAIN');
+      return;
+    }
+    if (exitMode) {
+      ghostArmed = false;
+      sessionUnlocked = false;
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const ChatPage()),
+          (r) => false,
+        );
+      }
+      return;
+    }
+    ghostArmed = true;
+    sessionUnlocked = true;
+    setState(() {
+      locked = false;
+      showIntro = false;
+    });
+    try {
+      allApps = await InstalledApps.getInstalledApps(
+          excludeSystemApps: false, withIcon: true);
+    } catch (_) {}
+    await startReveal();
+  }
+
+  Future<void> launchApp(dynamic app) async {
+    if (busy) {
+      add('BUSY :: tsanna chwiya');
+      return;
+    }
+    keySound();
+    removeLive();
+    setState(() {
+      busy = true;
+      filesMode = false;
+      xMode = false;
+      xKeyboard = false;
+      launchMode = true;
+      pcMode = false;
+    });
+    xTimer?.cancel();
+    add('----- LAUNCH SEQUENCE :: ${app.name} -----');
+    try {
+      await InstalledApps.startApp(app.packageName);
+      add('OPENED :: ${app.name}');
+    } catch (e) {
+      add('MA T7ALCH :: ${app.name} $e');
+    }
+    if (mounted) {
+      setState(() {
+        busy = false;
+        launchMode = false;
+        pcMode = true;
+        pcStage = 5;
+      });
+    }
+  }
+
+  List<dynamic> findApps(String code) {
+    code = code.toLowerCase().replaceAll(' ', '');
+    const alias = {
+      'tk': ['tiktok', 'musically'],
+      'wp': ['whatsapp'],
+      'im': ['instagram'],
+      'yt': ['youtube'],
+      'fb': ['facebook'],
+      'tg': ['telegram'],
+      'sc': ['snapchat'],
+      'gm': ['gmail'],
+      'gc': ['chrome'],
+      'tm': ['termux'],
+      'nf': ['netflix'],
+      'sp': ['spotify'],
+      'dc': ['discord'],
+      'cm': ['camera'],
+      'gl': ['gallery', 'photos'],
+      'cl': ['calculator'],
+      'ck': ['clock'],
+      'st': ['settings'],
+      'ph': ['phone'],
+      'ms': ['messages'],
+      'mp': ['maps'],
+      'dr': ['drive'],
+    };
+    final keys = alias[code] ?? [code];
+    int score(dynamic a) {
+      final n = a.name.toLowerCase().replaceAll(' ', '');
+      final p = a.packageName.toLowerCase();
+      var s = 0;
+      for (final k in keys) {
+        if (n == k) s += 100;
+        if (n.startsWith(k)) s += 80;
+        if (n.contains(k)) s += 60;
+        if (p.contains(k)) s += 40;
+      }
+      if (code.length >= 2 &&
+          n.isNotEmpty &&
+          n[0] == code[0] &&
+          n[n.length - 1] == code[code.length - 1]) s += 30;
+      return s;
+    }
+    final scored = allApps
+        .map((a) => [score(a), a])
+        .where((e) => (e[0] as int) > 0)
+        .toList();
+    scored.sort((a, b) => (b[0] as int).compareTo(a[0] as int));
+    if (scored.isEmpty) return [];
+    final best = scored.first[0] as int;
+    return scored
+        .where((e) => (e[0] as int) >= best - 10)
+        .map((e) => e[1])
+        .take(12)
+        .toList();
+  }
+
+  Future<bool> loadApps() async {
+    try {
+      allApps = await InstalledApps.getInstalledApps(
+          excludeSystemApps: false, withIcon: true);
+    } catch (e) {
+      add('ERROR apps: $e');
+      return false;
+    }
+    return allApps.isNotEmpty;
+  }
+
+  void choose(List<dynamic> f, String a) {
+    pending = f;
+    pendingAction = a;
+    add('Found ${f.length} apps, type number:');
+    for (var i = 0; i < f.length; i++) {
+      add('${i + 1}. ${f[i].name}');
+    }
+  }
