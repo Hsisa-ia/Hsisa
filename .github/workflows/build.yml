@@ -10,38 +10,77 @@ jobs:
     steps:
       - name: Download project
         uses: actions/checkout@v4
+
       - name: Install Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+
       - name: Create Flutter app
         run: flutter create --org com.hsisa --project-name hsisa app
+
       - name: Add Hsisa code
-        run: cp main.dart/main.dart app/lib/main.dart
+        run: |
+          ls -R
+          if [ -f "main.dart/main.dart" ]; then
+            cp main.dart/main.dart app/lib/main.dart
+            echo "Used main.dart/main.dart"
+          elif [ -f "main.dart" ]; then
+            cp main.dart app/lib/main.dart
+            echo "Used main.dart file"
+          elif [ -f "lib/main.dart" ]; then
+            cp lib/main.dart app/lib/main.dart
+            echo "Used lib/main.dart"
+          else
+            echo "ERROR: main.dart not found!"
+            exit 1
+          fi
+          wc -l app/lib/main.dart
+
       - name: Add packages
         working-directory: app
         run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image webview_flutter
+
       - name: Add new app icon
         working-directory: app
         run: |
           mkdir -p assets
-          cp ../icon.jpg assets/icon.jpg
-          flutter pub add --dev flutter_launcher_icons
-          printf '\nflutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: "assets/icon.jpg"\n  min_sdk_android: 21\n' >> pubspec.yaml
-      - name: Generate app icon
-        working-directory: app
-        run: dart run flutter_launcher_icons
+          if [ -f "../icon.jpg" ]; then
+            cp ../icon.jpg assets/icon.jpg
+            flutter pub add --dev flutter_launcher_icons
+            printf '\nflutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: "assets/icon.jpg"\n  min_sdk_android: 21\n' >> pubspec.yaml
+            dart run flutter_launcher_icons || echo "icon generation failed, continue"
+          elif [ -f "../icon.png" ]; then
+            cp ../icon.png assets/icon.png
+            flutter pub add --dev flutter_launcher_icons
+            printf '\nflutter_launcher_icons:\n  android: true\n  ios: false\n  image_path: "assets/icon.png"\n  min_sdk_android: 21\n' >> pubspec.yaml
+            dart run flutter_launcher_icons || echo "icon generation failed, continue"
+          else
+            echo "No icon.jpg found, skipping icon step"
+          fi
+
       - name: Add keyboard sound
         working-directory: app
         run: |
           mkdir -p assets
-          cp ../lightningbulb-spacebar-click-keyboard-199448.mp3 assets/key.mp3
-          cp ../lordsonny-glass-cinematic-hit-161212.mp3 assets/glass.mp3
+          if [ -f "../lightningbulb-spacebar-click-keyboard-199448.mp3" ]; then
+            cp ../lightningbulb-spacebar-click-keyboard-199448.mp3 assets/key.mp3
+          else
+            echo "key.mp3 not found, creating empty placeholder"
+            touch assets/key.mp3
+          fi
+          if [ -f "../lordsonny-glass-cinematic-hit-161212.mp3" ]; then
+            cp ../lordsonny-glass-cinematic-hit-161212.mp3 assets/glass.mp3
+          else
+            echo "glass.mp3 not found, creating empty placeholder"
+            touch assets/glass.mp3
+          fi
           python3 -c "
           path = 'pubspec.yaml'
           text = open(path).read()
@@ -49,12 +88,28 @@ jobs:
               text = text.replace('  uses-material-design: true\n', '  uses-material-design: true\n  assets:\n    - assets/key.mp3\n    - assets/glass.mp3\n', 1)
               open(path, 'w').write(text)
           "
+
       - name: Add internet permission and launcher
         run: |
           python3 -c "
           path = 'app/android/app/src/main/AndroidManifest.xml'
           text = open(path).read()
-          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n    <uses-permission android:name=\"android.permission.QUERY_ALL_PACKAGES\"/>\n    <application', 1)
+          perms = [
+              'INTERNET',
+              'FLASHLIGHT',
+              'USE_BIOMETRIC',
+              'QUERY_ALL_PACKAGES',
+              'RECORD_AUDIO',
+              'FOREGROUND_SERVICE',
+              'FOREGROUND_SERVICE_MEDIA_PROJECTION',
+              'POST_NOTIFICATIONS',
+              'READ_EXTERNAL_STORAGE',
+              'WRITE_EXTERNAL_STORAGE',
+          ]
+          for p in perms:
+              tag = f'<uses-permission android:name=\"android.permission.{p}\"/>'
+              if p not in text:
+                  text = text.replace('<application', tag + '\n    <application', 1)
           home_filter = '''<intent-filter>
                       <action android:name=\"android.intent.action.MAIN\"/>
                       <category android:name=\"android.intent.category.HOME\"/>
@@ -83,6 +138,7 @@ jobs:
               android:accessibilityFeedbackType="feedbackGeneric"
               android:notificationTimeout="100" />
           EOF
+
       - name: Add home role channel
         run: |
           cat > app/android/app/src/main/kotlin/com/hsisa/hsisa/MainActivity.kt << 'EOF'
@@ -201,6 +257,12 @@ jobs:
                               startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                               result.success(true)
                           }
+                          "startScreenRecord" -> {
+                              result.success(false)
+                          }
+                          "stopScreenRecord" -> {
+                              result.success(false)
+                          }
                           else -> result.notImplemented()
                       }
                   }
@@ -245,6 +307,7 @@ jobs:
               override fun onInterrupt() {}
           }
           EOF
+
       - name: Disable Android lint check
         run: |
           python3 -c "
@@ -254,6 +317,7 @@ jobs:
               text = text.replace('android {', 'android {\n    lint {\n        abortOnError = false\n        checkReleaseBuilds = false\n    }', 1)
               open(path, 'w').write(text)
           "
+
       - name: Fix NDK
         run: |
           rm -rf /usr/local/lib/android/sdk/ndk/28.2.13676358
@@ -267,6 +331,7 @@ jobs:
           open(path, 'w').write(text)
           print('NDK fixed')
           "
+
       - name: Build APK
         working-directory: app
         env:
@@ -274,6 +339,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: flutter build apk --release --dart-define=GEMINI_API_KEY=$GEMINI_API_KEY --dart-define=GROQ_API_KEY=$GROQ_API_KEY --dart-define=OPENROUTER_API_KEY=$OPENROUTER_API_KEY
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
