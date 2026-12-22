@@ -406,7 +406,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   int introPhase = 0;
   int pcStage = 5;
   int reveal = sessionUnlocked ? 5 : 0;
-  int playerIndex = 0;
   int kbMode = 0;
   int xCounter = 0;
   int sortMode = 0;
@@ -454,14 +453,11 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   void playRate(double rate, double volume) {
     SystemSound.play(rate < 1 ? SystemSoundType.alert : SystemSoundType.click);
   }
-
   void keySound() => playRate(1.35, 0.9);
-
   void keySoundFor(String k) {
     HapticFeedback.lightImpact();
     playRate(1.15 + ((k.isEmpty ? 0 : k.codeUnitAt(0)) % 8) * 0.07, 0.9);
   }
-
   void hsisaSound() => playRate(1.8, 0.6);
   void sendSound() => playRate(0.75, 1.0);
 
@@ -953,7 +949,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       lower = lower.substring(1);
     }
     if (text.isEmpty) return;
-
     if (text == '&&&') {
       final docs = await getApplicationDocumentsDirectory();
       await Directory('${docs.path}/hsisa_vault/.secrets').create(recursive: true);
@@ -989,11 +984,9 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       Navigator.push(context, MaterialPageRoute(builder: (_) => MagicBuilderPage(prompt: '')));
       return;
     }
-
     cmdHistory.remove('/$text');
     cmdHistory.insert(0, '/$text');
     if (cmdHistory.length > 20) cmdHistory.removeLast();
-
     if (lower == 'x') { setState(() => pcMode = false); toggleX(); return; }
     if (lower == 'pc') { await loadApps(); setState(() { pcMode = true; pcStage = 5; }); keySound(); return; }
     if (lower == 'clip') {
@@ -1016,7 +1009,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       pending = [];
       pendingAction = '';
     }
-
     const exact = {
       'k': 'hsisa/',
       'ch': 'help',
@@ -1050,16 +1042,13 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
         break;
       }
     }
-
     if (lower == 'hsisa/' || lower == 'hsisa') {
       setState(() { pcMode = false; filesMode = !filesMode; openFolder = null; });
       keySound();
       if (filesMode) await loadVault();
       return;
     }
-
     add('ghost@hsisa:~\$ /$text');
-
     if (lower == 'help') {
       addMany([
         '/pc PC, /k files, /f im open, /sawt test sawt',
@@ -1161,7 +1150,6 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       if (mounted) setState(() => busy = false);
       return;
     }
-
     if (!await loadApps()) return;
     if (lower == 'apps') {
       add('APPS :: ${allApps.length}');
@@ -2553,8 +2541,6 @@ class RadarPainter extends CustomPainter {
 }
 
 class ArcPainter extends CustomPainter {
-  final```dart
-class ArcPainter extends CustomPainter {
   final double part;
   ArcPainter(this.part);
 
@@ -2570,6 +2556,7 @@ class ArcPainter extends CustomPainter {
         ..color = const Color(0xFF29B6F6).withOpacity(0.2)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5,
+```dart
     );
     canvas.drawArc(
       rect,
