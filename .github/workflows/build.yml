@@ -20,11 +20,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Flutter
+      - name: Install Flutter - JADID
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.35.4'
           channel: 'stable'
+          cache: true
 
       - name: Create Flutter app
         run: flutter create --org com.hsisa --project-name hsisa app
@@ -35,7 +36,7 @@ jobs:
           wc -l app/lib/main.dart
           ls -l app/lib/
 
-      - name: Add packages
+      - name: Add packages - AKHIR NOSKHA
         working-directory: app
         run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image camera
 
@@ -276,27 +277,31 @@ jobs:
           }
           EOF
 
-      - name: Disable Android lint check + Fix NDK
+      - name: Fix Kotlin + NDK for latest Flutter
         run: |
-          ls app/android/app/
           python3 -c "
-          import os
-          path = 'app/android/app/build.gradle.kts'
-          if not os.path.exists(path):
-              path = 'app/android/app/build.gradle'
-          text = open(path).read()
-          text = text.replace('ndkVersion = \"28.2.13676358\"', 'ndkVersion = \"27.0.12077973\"')
-          text = text.replace(\"ndkVersion '28.2.13676358'\", \"ndkVersion '27.0.12077973'\")
-          if 'checkReleaseBuilds' not in text:
-              if 'android {' in text:
-                  text = text.replace('android {', 'android {\n    lint {\n        abortOnError = false\n        checkReleaseBuilds = false\n    }', 1)
-              elif 'android {' not in text and 'lint' not in text:
-                  text += '\nandroid { lint { abortOnError = false; checkReleaseBuilds = false } }\n'
-              open(path, 'w').write(text)
-          print('fixed: ' + path)
+          import os, glob
+          # settings.gradle.kts - Kotlin 2.2
+          for p in glob.glob('app/android/settings.gradle*'):
+              t=open(p).read()
+              t=t.replace('2.1.0','2.2.0').replace('1.9.0','2.2.0')
+              if '2.2.0' not in t:
+                  t=t.replace(\"id('org.jetbrains.kotlin.android') version '2.1.0'\", \"id('org.jetbrains.kotlin.android') version '2.2.0'\")
+              open(p,'w').write(t)
+              print('settings: '+p)
+          # build.gradle.kts - NDK 27 + lint off
+          path='app/android/app/build.gradle.kts'
+          if os.path.exists(path):
+              t=open(path).read()
+              t=t.replace('28.2.13676358','27.0.12077973')
+              if 'checkReleaseBuilds' not in t:
+                  t=t.replace('android {', 'android {\n    lint {\n        abortOnError = false\n        checkReleaseBuilds = false\n    }',1)
+              open(path,'w').write(t)
+              print('fixed build.gradle.kts')
           "
           rm -rf /usr/local/lib/android/sdk/ndk/28.2.13676358 || true
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.0.12077973" || true
+          flutter doctor -v
 
       - name: Build APK
         working-directory: app
