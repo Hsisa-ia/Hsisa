@@ -134,7 +134,7 @@ class _ChatState extends State<ChatPage> {
               if (m.image != null) const SizedBox(height: 10),
               SelectableText(m.text, style: const TextStyle(fontSize: 16, height: 1.6)),
               if (!m.user) Row(mainAxisSize: MainAxisSize.min, children: [ TextButton(onPressed: () => Clipboard.setData(ClipboardData(text: m.text)), child: const Text('Copy')), if (m.image != null) TextButton(onPressed: () async { try { await Gal.putImageBytes(m.image!, name: 'hsisa_${DateTime.now().millisecondsSinceEpoch}'); } catch (e) { } }, child: const Text('Save')) ]),
-            ]))));
+            ])));
           })),
           if (selected != null) Row(children: [ Image.file(File(selected!.path), width: 60, height: 60, fit: BoxFit.cover), const Expanded(child: Text('التصويرة واجدة')), IconButton(onPressed: () => setState(() => selected = null), icon: const Icon(Icons.close)) ]),
           SafeArea(child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
@@ -649,7 +649,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
       if (!showIntro) Container(width: double.infinity, margin: const EdgeInsets.all(14), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), decoration: BoxDecoration(color: Colors.black, border: Border.all(color: purple.withOpacity(0.45)), borderRadius: BorderRadius.circular(18)), child: Text(locked ? '' : 'ghost@hsisa:~\$ $input▌', style: TextStyle(color: purple, fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.bold))),
       if (!showIntro) Row(children: [ Expanded(child: keyboard()), SizedBox(width: 68, height: 222, child: InkWell(onTap: submit, child: Container(alignment: Alignment.center, color: purple.withOpacity(0.35), child: Text('⏎', style: TextStyle(color: purple, fontSize: 28, fontWeight: FontWeight.bold)))) ) ]),
       if (locked) const SizedBox(height: 42),
-    ]))); }
+    ])); }
     return PopScope(canPop: false, onPopInvokedWithResult: (didPop, result) { if (!didPop) { onBack(); } }, child: page);
   }
 }
