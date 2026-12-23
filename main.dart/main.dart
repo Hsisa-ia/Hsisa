@@ -651,43 +651,28 @@ class VideoCodPainter extends CustomPainter {
 class SignPage extends StatefulWidget { const SignPage({ super.key }); @override State<SignPage> createState() => _SignCamState(); }
 class _SignCamState extends State<SignPage> {
   CameraController? cam; bool camReady = false; bool busy = false; String current = 'ورّي يدك...'; String sentence = ''; String lastWord = ''; int sameCount = 0; Timer? timer;
-  @override void initState() { super.init```dart
-  @override
-  void initState() {
+  @override void initState() {
     super.initState();
     startCam();
   }
-
   Future<void> startCam() async {
     try {
       final cams = await availableCameras();
-      cam = CameraController(
-        cams.firstWhere((c) => c.lensDirection == CameraLensDirection.front, orElse: () => cams.first),
-        ResolutionPreset.medium,
-        enableAudio: false,
-      );
+      cam = CameraController(cams.firstWhere((c) => c.lensDirection == CameraLensDirection.front, orElse: () => cams.first), ResolutionPreset.medium, enableAudio: false);
       await cam!.initialize();
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        camReady = true;
-      });
+      if (!mounted) { return; }
+      setState(() { camReady = true; });
       timer = Timer.periodic(const Duration(seconds: 2), (_) => captureAndTranslate());
     } catch (e) {
-      setState(() {
-        current = 'ما تحلاتش الكاميرا';
-      });
+      setState(() { current = 'ما تحلاتش الكاميرا'; });
     }
   }
-
   Future<void> captureAndTranslate() async {
-    if (cam == null || !cam!.value.isInitialized || busy) {
-      return;
-    }
-    setState(() {
-      busy = true;
-    });
+    if (cam == null || !cam!.value.isInitialized || busy) { return; }
+    setState(() { busy = true; });
+   كمل الكود من البلاصة اللي وقف فيها - هادا هو اللخر ديال `SignPage`، لصقو مورا داكشي اللي فوق:
+
+```dart
     try {
       final pic = await cam!.takePicture();
       final bytes = await File(pic.path).readAsBytes();
