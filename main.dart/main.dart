@@ -115,8 +115,9 @@ const SizedBox(height:18),Text('version: ${app.versionName}\ninstalled: ${inst.t
 Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[TextButton(onPressed:(){Navigator.pop(ctx);launchApp(app);},child:const Text('فتح')),TextButton(onPressed:()async{Navigator.pop(ctx);await toggleLock(app);},child:Text(isL?'حل':'سد')),TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع'))])]))));}
 Future<bool> loadApps()async{try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(e){add('ERROR apps: $e');return false;}return allApps.isNotEmpty;}
 Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;
-// VIDEO COD - NEW
+// === ZYADA JDIDA - VIDEO COD + SIGN - MA TBDL WALO AKHOR ===
 if(lower=='video cod'||lower=='video'||lower=='vc'){Navigator.push(context,MaterialPageRoute(builder:(_)=>const VideoCodPage()));return;}
+if(lower=='sign'||lower=='ichara'||lower=='loughat ichara'){Navigator.push(context,MaterialPageRoute(builder:(_)=>const SignPage()));return;}
 if(text=='&&&'){final docs=await getApplicationDocumentsDirectory();await Directory('${docs.path}/hsisa_vault/.secrets').create(recursive:true);setState(()=>openFolder='.secrets');if(pcMode)openPcWin('Files');else setState(()=>filesMode=true);await loadVault();keySound();return;}
 if(text=='&himm'){setState((){codeBoxOn=true;codeStart=DateTime.now();});keySound();return;}
 if(text=='&h'){if(codeBoxOn)setState(()=>codeBoxBig=!codeBoxBig);keySound();return;}
@@ -130,7 +131,7 @@ if(exact.containsKey(lower)){text=exact[lower]!;lower=text;}
 for(final p in[['f ','play go '],['s ','9fal '],['n ','note '],['sw ','comment '],['hd ','hder '],['ln ','loun '],['kf ','khat ']])if(lower.startsWith(p[0])){text=p[1]+text.substring(p[0].length);lower=text.toLowerCase();break;}
 if(lower=='hsisa/'||lower=='hsisa'){setState((){pcMode=false;filesMode=!filesMode;openFolder=null;});keySound();if(filesMode)await loadVault();return;}
 add('ghost@hsisa:~\$ /$text');
-if(lower=='help'){addMany(['/pc PC, /k files, /f im open, /sawt test sawt','/video cod VIDEO COD, /s wp lock, /x code, /x wp info','/md locked, /h unlock, /d flash, /sk silent','/b battery, /a apps, /n note, /kt notes, /clip','/sw code, /c copy, /hd AI, /ms clear, /kh exit']);return;}
+if(lower=='help'){addMany(['/pc PC, /k files, /f im open, /sawt test sawt','/video cod VIDEO COD, /sign loughat ichara','/s wp lock, /x code, /x wp info','/md locked, /h unlock, /d flash, /sk silent','/b battery, /a apps, /n note, /kt notes, /clip','/sw code, /c copy, /hd AI, /ms clear, /kh exit']);return;}
 if(lower.startsWith('x ')){final code=lower.substring(2).trim();if(code.length<2||!await loadApps())return;final f=findApps(code);if(f.isEmpty){add('No app for "$code"');return;}if(f.length>1){choose(f,'info');return;}showAppInfo(f.first);return;}
 if(lower.startsWith('loun ')){const th={'azra9':Color(0xFF38BDF8),'akhdar':Color(0xFF22C55E),'ahmar':Color(0xFFEF4444),'banafsaji':Color(0xFFA855F7),'asfar':Color(0xFFFACC15)};final col=th[lower.substring(5).trim()];if(col==null)add('Themes: azra9 akhdar ahmar banafsaji asfar');else setState(()=>purple=col);return;}
 if(lower.startsWith('khat ')){final n=lower.substring(5).trim();setState(()=>font=n=='kbir'?16:n=='sghir'?10.5:12.5);return;}
@@ -152,7 +153,7 @@ if(lower.startsWith('9fal')){final code=lower.substring(4).trim();if(code.length
 if(lower.startsWith('play go')){final code=lower.substring(7).trim();if(code.isEmpty)return;final f=findApps(code);add('L9IT ${f.length} :: ${f.map((a)=>a.name).join(', ')}');if(f.isEmpty)return;if(f.length>1){choose(f,'open');return;}await launchApp(f.first);return;}
 final f=findApps(lower);if(f.isEmpty){add('App not found: $lower');return;}if(f.length>1){choose(f,'open');return;}await launchApp(f.first);}
 Widget chip(String l,VoidCallback fn)=>Padding(padding:const EdgeInsets.only(right:8),child:InkWell(onTap:fn,child:Container(padding:const EdgeInsets.symmetric(horizontal:14,vertical:8),decoration:BoxDecoration(color:Colors.white.withOpacity(0.06),border:Border.all(color:(pcMode?Colors.white:purple).withOpacity(0.8)),borderRadius:BorderRadius.circular(20)),child:Text(l,style:const TextStyle(color:Colors.white,fontFamily:'monospace')))));
-Widget systemResult(){final q=input.trim().toLowerCase();const cmds=['/pc','/k','/f ','/s ','/x','/md','/h','/d','/b','/a','/ch','/sawt','/video cod'];final cs=q.startsWith('/')?cmds.where((c)=>c.startsWith(q)).toList():(pcMode?cmds:<String>[]);
+Widget systemResult(){final q=input.trim().toLowerCase();const cmds=['/pc','/k','/f ','/s ','/x','/md','/h','/d','/b','/a','/ch','/sawt','/video cod','/sign'];final cs=q.startsWith('/')?cmds.where((c)=>c.startsWith(q)).toList():(pcMode?cmds:<String>[]);
 final sugg=(locked||q.isEmpty||q.startsWith('/')||pcMode)?<dynamic>[]:allApps.where((a)=>a.name.toLowerCase().contains(q)).take(8).toList();
 return SizedBox(height:40,child:ListView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10,vertical:3),children:[if(cs.isNotEmpty)for(final c in cs)chip(c.trim(),(){keySound();setState(()=>input=c);updateLive();})else if(sugg.isNotEmpty)for(final app in sugg)chip(app.name,()=>launchApp(app))else for(final h in cmdHistory.take(8))chip(h,(){keySound();setState(()=>input=h);updateLive();})]));}
 Widget vaultBtn(String l,VoidCallback fn)=>InkWell(onTap:fn,child:Container(padding:const EdgeInsets.symmetric(horizontal:11,vertical:8),decoration:BoxDecoration(color:purple.withOpacity(0.15),border:Border.all(color:purple),borderRadius:BorderRadius.circular(20)),child:Text(l,style:TextStyle(color:purple,fontFamily:'monospace',fontSize:12))));
@@ -241,46 +242,6 @@ if(!showIntro)Container(width:double.infinity,margin:const EdgeInsets.all(10),pa
 if(!showIntro)Row(children:[Expanded(child:keyboard()),SizedBox(width:64,height:214,child:InkWell(onTap:submit,child:Container(alignment:Alignment.center,color:purple.withOpacity(0.35),child:Text('⏎',style:TextStyle(color:purple,fontSize:28,fontWeight:FontWeight.bold)))))]),
 if(locked)const SizedBox(height:38)]));
 return PopScope(canPop:false,onPopInvokedWithResult:(didPop,result){if(!didPop)onBack();},child:page);}}
-// ================= VIDEO COD - NEW =================
-class VideoCodPage extends StatefulWidget{const VideoCodPage({super.key});@override State<VideoCodPage> createState()=>_VideoCodState();}
-class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateMixin{
-int tab=0;String shape='heart';Color myColor=const Color(0xFFF472B6);double speed=1.0;double fontSize=10;bool playing=true;
-String desc='قلب وردي كيضوي، مكتوب بـ I love you بزاف ديال اللغات';
-String codeText='I love you\nJe t\'aime\nTe amo\nIch liebe dich\nTi amo\nTe quiero\nEu te amo\nSeni seviyorum\nAishiteru\nWo ai ni\nHsisa';
-late AnimationController anim;final GlobalKey previewKey=GlobalKey();
-final List<Map<String,dynamic>> shapes=[{'n':'heart','l':'❤️ قلب'},{'n':'star','l':'⭐ نجمة'},{'n':'circle','l':'⭕ دائرة'},{'n':'hsisa','l':'HSISA'}];
-final List<Color> colors=[const Color(0xFFF472B6),const Color(0xFF38BDF8),const Color(0xFF22C55E),const Color(0xFFFACC15),const Color(0xFFA855F7),Colors.white];
-@override void initState(){super.initState();anim=AnimationController(vsync:this,duration:const Duration(seconds:8))..repeat();}
-@override void dispose(){anim.dispose();super.dispose();}
-Future<void> askAi()async{setState(()=>codeText='Hsisa كيفكر...');final o=await aiText('بغيت فيديو على شكل $shape: $desc. رجع ليا غير 15 سطر ديال الكلمات اللي غادي يبانو فالفيديو، كل سطر كلمة ولا جملة قصيرة، بلا شرح.',system:'Reply with ONLY lines of words.',tokens:600);if(mounted)setState(()=>codeText=(o==null||o.isEmpty)?'I love you\nHsisa':o);}
-Future<void> saveShot()async{try{final b=await (previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?)?.toImage(pixelRatio:2);if(b==null)return;final d=await b.toByteData(format:ImageByteFormat.png);if(d==null)return;await Gal.putImageBytes(d.buffer.asUint8List(),name:'videocod_${DateTime.now().millisecondsSinceEpoch}');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تسجلات ف Gallery ✅')));}catch(_){}}
-@override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('VIDEO COD',style:TextStyle(fontFamily:'monospace',fontWeight:FontWeight.bold)),actions:[IconButton(onPressed:()=>setState(()=>playing=!playing),icon:Icon(playing?Icons.pause:Icons.play_arrow))]),
-body:Column(children:[
-Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>tab=0),child:Container(padding:const EdgeInsets.all(12),color:tab==0?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('1. وصف لـ Hsisa',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>tab=1),child:Container(padding:const EdgeInsets.all(12),color:tab==1?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('2. لصق كود واجد',style:TextStyle(fontWeight:FontWeight.bold)))))]),
-if(tab==0)Padding(padding:const EdgeInsets.all(10),child:Row(children:[Expanded(child:TextField(onChanged:(v)=>desc=v,decoration:InputDecoration(hintText:desc,border:const OutlineInputBorder()))),const SizedBox(width:8),ElevatedButton(onPressed:askAi,child:const Text('صايب'))])),
-if(tab==1)Padding(padding:const EdgeInsets.all(10),child:TextField(maxLines:3,onChanged:(v)=>codeText=v,decoration:const InputDecoration(hintText:'لصق الكود هنا... مثال: I love you / def heart(): ...',border:OutlineInputBorder()))),
-SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10),child:Row(children:[for(final s in shapes)Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(s['l']),selected:shape==s['n'],onSelected:(_)=>setState(()=>shape=s['n']))),])),
-Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),child:Row(children:[for(final col in colors)GestureDetector(onTap:()=>setState(()=>myColor=col),child:Container(margin:const EdgeInsets.only(right:8),width:30,height:30,decoration:BoxDecoration(color:col,shape:BoxShape.circle,border:Border.all(color:myColor==col?Colors.white:Colors.transparent,width:2)))) ,const Spacer(),Text('سرعة ${speed.toStringAsFixed(1)}',style:const TextStyle(fontFamily:'monospace'))])),
-Slider(value:speed,min:0.2,max:3,onChanged:(v){setState(()=>speed=v);anim.duration=Duration(milliseconds:(8000/v).round());}),
-Expanded(child:Container(margin:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:Colors.white24)),child:RepaintBoundary(key:previewKey,child:AnimatedBuilder(animation:anim,builder:(c,_){if(!playing)return CustomPaint(size:Size.infinite,painter:VideoCodPainter(anim.value,codeText,shape,myColor,fontSize));return CustomPaint(size:Size.infinite,painter:VideoCodPainter(anim.value,codeText,shape,myColor,fontSize));})))),
-Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[ElevatedButton.icon(onPressed:saveShot,icon:const Icon(Icons.save),label:const Text('Save صورة')),ElevatedButton.icon(onPressed:(){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('دير Screen Record من التيليفون دابا 🎥')));},icon:const Icon(Icons.videocam),label:const Text('سجل فيديو')),ElevatedButton(onPressed:()=>setState(()=>fontSize=fontSize==10?13:10),child:Text(fontSize==10?'كبر الخط':'صغر الخط'))]),
-const SizedBox(height:12),
-]));}
-class VideoCodPainter extends CustomPainter{final double t;final String code;final String shape;final Color color;final double fs;VideoCodPainter(this.t,this.code,this.shape,this.color,this.fs);
-bool inside(double x,double y){
-if(shape=='heart'){final h=(x*x+y*y-0.38)*(x*x+y*y-0.38)*(x*x+y*y-0.38)-x*x*y*y*y;return h<0.005;}
-if(shape=='star'){final r=sqrt(x*x+y*y);final a=atan2(y,x);final star=0.75+0.25*cos(a*5);return r<star*0.8;}
-if(shape=='hsisa'){return (y>-0.1&&y<0.1&&x.abs()<0.8)||(x>-0.7&&x<-0.5&&y.abs()<0.6)||(x>0.5&&x<0.7&&y.abs()<0.6);}
-return x*x+y*y<0.62;}
-@override void paint(Canvas canvas,Size size){canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
-final words=code.split('\n').map((e)=>e.trim()).where((e)=>e.isNotEmpty).toList();if(words.isEmpty)return;
-for(var gy=0;gy<48;gy++){for(var gx=0;gx<28;gx++){final x=(gx/28)*2-1,y=(gy/48)*2-1;if(!inside(x,y))continue;
-final idx=(gx+gy*3+(t*12).toInt())%words.length;final w=words[idx];
-final glow=0.55+0.45*sin(t*6+gx*0.6+gy*0.4);
-final tp=TextPainter(text:TextSpan(text:w,style:TextStyle(color:color.withOpacity(glow),fontSize:fs,fontFamily:'monospace',fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout();
-tp.paint(canvas,Offset(gx/28*size.width,gy/48*size.height));
-canvas.drawCircle(Offset(gx/28*size.width+3,gy/48*size.height+3),1.2,Paint()..color:Colors.white.withOpacity(0.35*glow));}}}
-@override bool shouldRepaint(VideoCodPainter o)=>o.t!=t||o.code!=code||o.shape!=shape||o.color!=color;}
 const continents=<List<List<double>>>[
 [[-168,66],[-140,70],[-125,71],[-110,68],[-95,69],[-85,66],[-80,62],[-78,58],[-65,50],[-60,46],[-70,42],[-74,39],[-76,35],[-80,32],[-81,26],[-84,30],[-89,29],[-94,29],[-97,26],[-97,22],[-94,18],[-90,21],[-87,21],[-83,9],[-79,9],[-83,15],[-90,14],[-97,16],[-102,20],[-105,23],[-110,24],[-114,30],[-117,33],[-122,37],[-124,46],[-130,54],[-145,60],[-158,58],[-165,60]],
 [[-79,9],[-72,12],[-64,10],[-52,5],[-44,-3],[-35,-8],[-39,-15],[-40,-22],[-48,-26],[-52,-33],[-58,-39],[-65,-41],[-65,-45],[-68,-50],[-68,-54],[-71,-54],[-74,-50],[-73,-44],[-73,-37],[-71,-30],[-70,-20],[-70,-18],[-75,-15],[-77,-12],[-80,-5],[-80,1],[-77,4]],
@@ -325,7 +286,7 @@ canvas.drawPath(path,Paint()..color=const Color(0xFF0A1E3A).withOpacity(0.85)..s
 for(final p in lights){if(!vis(p[0]))continue;canvas.drawCircle(proj(p[0],p[1]),0.7+p[2]*1.3,Paint()..color=gold.withOpacity(0.9));}
 for(final link in links){final a=cities[link[0]],b=cities[link[1]];if(!vis(a[0])||!vis(b[0]))continue;final pa=proj(a[0],a[1]),pb=proj(b[0],b[1]),mid=Offset((pa.dx+pb.dx)/2,(pa.dy+pb.dy)/2),ctrl=c+(mid-c)*1.22;
 canvas.drawPath(Path()..moveTo(pa.dx,pa.dy)..quadraticBezierTo(ctrl.dx,ctrl.dy,pb.dx,pb.dy),Paint()..color=blue.withOpacity(0.55)..style=PaintingStyle.stroke..strokeWidth=0.9);}
-for(final city in cities){if(!vis(city[0]))continue;canvas.drawCircle(proj(city[0],city[1]),1.8,Paint()..color:Colors.white);}
+for(final city in cities){if(!vis(city[0]))continue;canvas.drawCircle(proj(city[0],city[1]),1.8,Paint()..color=Colors.white);}
 canvas.restore();canvas.drawCircle(c,r,Paint()..color=blue.withOpacity(0.9)..style=PaintingStyle.stroke..strokeWidth=1.6);}
 @override bool shouldRepaint(RadarPainter o)=>o.t!=t;}
 class ArcPainter extends CustomPainter{final double part;ArcPainter(this.part);
@@ -373,3 +334,98 @@ canvas.save();canvas.translate(p.dx,p.dy);canvas.rotate(fall*6*rnd.nextDouble())
 canvas.drawPath(Path()..moveTo(0,-s)..lineTo(s,s)..lineTo(-s,s*0.6)..close(),Paint()..color=Colors.white.withOpacity(0.65*(1-fall*0.5)));canvas.restore();}
 canvas.drawCircle(c,7*(1-t)+1,Paint()..color=Colors.white.withOpacity(1-t)..maskFilter=const MaskFilter.blur(BlurStyle.normal,3));}
 @override bool shouldRepaint(ShatterPainter o)=>o.t!=t;}
+// ================= ZYADA JDIDA - VIDEO COD + SIGN - F LKHAR, MA TMESEH WALO LFO9 =================
+class VideoCodPage extends StatefulWidget{const VideoCodPage({super.key});@override State<VideoCodPage> createState()=>_VideoCodState();}
+class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateMixin{
+int tab=0;String shape='heart';Color myColor=const Color(0xFFF472B6);double speed=1.0;double fontSize=10;bool playing=true;
+String desc='قلب وردي كيضوي، مكتوب بـ I love you بزاف ديال اللغات';
+String codeText='I love you\nJe t\'aime\nTe amo\nIch liebe dich\nTi amo\nTe quiero\nEu te amo\nSeni seviyorum\nAishiteru\nWo ai ni\nHsisa';
+late AnimationController anim;final GlobalKey previewKey=GlobalKey();
+final List<Map<String,dynamic>> shapes=[{'n':'heart','l':'❤️ قلب'},{'n':'star','l':'⭐ نجمة'},{'n':'circle','l':'⭕ دائرة'},{'n':'hsisa','l':'HSISA'}];
+final List<Color> colors=[const Color(0xFFF472B6),const Color(0xFF38BDF8),const Color(0xFF22C55E),const Color(0xFFFACC15),const Color(0xFFA855F7),Colors.white];
+@override void initState(){super.initState();anim=AnimationController(vsync:this,duration:const Duration(seconds:8))..repeat();}
+@override void dispose(){anim.dispose();super.dispose();}
+Future<void> askAi()async{setState(()=>codeText='Hsisa كيفكر...');final o=await aiText('بغيت فيديو على شكل $shape: $desc. رجع ليا غير 15 سطر ديال الكلمات اللي غادي يبانو فالفيديو، كل سطر كلمة ولا جملة قصيرة، بلا شرح.',system:'Reply with ONLY lines of words.',tokens:600);if(mounted)setState(()=>codeText=(o==null||o.isEmpty)?'I love you\nHsisa':o);}
+Future<void> saveShot()async{try{final b=await (previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?)?.toImage(pixelRatio:2);if(b==null)return;final d=await b.toByteData(format:ImageByteFormat.png);if(d==null)return;await Gal.putImageBytes(d.buffer.asUint8List(),name:'videocod_${DateTime.now().millisecondsSinceEpoch}');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تسجلات ف Gallery ✅')));}catch(_){}}
+@override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('VIDEO COD',style:TextStyle(fontFamily:'monospace',fontWeight:FontWeight.bold)),actions:[IconButton(onPressed:()=>setState(()=>playing=!playing),icon:Icon(playing?Icons.pause:Icons.play_arrow))]),
+body:Column(children:[
+Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>tab=0),child:Container(padding:const EdgeInsets.all(12),color:tab==0?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('1. وصف لـ Hsisa',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>tab=1),child:Container(padding:const EdgeInsets.all(12),color:tab==1?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('2. لصق كود واجد',style:TextStyle(fontWeight:FontWeight.bold)))))]),
+if(tab==0)Padding(padding:const EdgeInsets.all(10),child:Row(children:[Expanded(child:TextField(onChanged:(v)=>desc=v,decoration:InputDecoration(hintText:desc,border:const OutlineInputBorder()))),const SizedBox(width:8),ElevatedButton(onPressed:askAi,child:const Text('صايب'))])),
+if(tab==1)Padding(padding:const EdgeInsets.all(10),child:TextField(maxLines:3,onChanged:(v)=>codeText=v,decoration:const InputDecoration(hintText:'لصق الكود هنا...',border:OutlineInputBorder()))),
+SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10),child:Row(children:[for(final s in shapes)Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(s['l']),selected:shape==s['n'],onSelected:(_)=>setState(()=>shape=s['n']))),])),
+Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),child:Row(children:[for(final col in colors)GestureDetector(onTap:()=>setState(()=>myColor=col),child:Container(margin:const EdgeInsets.only(right:8),width:30,height:30,decoration:BoxDecoration(color:col,shape:BoxShape.circle,border:Border.all(color:myColor==col?Colors.white:Colors.transparent,width:2)))) ,const Spacer(),Text('سرعة ${speed.toStringAsFixed(1)}',style:const TextStyle(fontFamily:'monospace'))])),
+Slider(value:speed,min:0.2,max:3,onChanged:(v){setState(()=>speed=v);anim.duration=Duration(milliseconds:(8000/v).round());}),
+Expanded(child:Container(margin:const EdgeInsets.all(10),decoration:BoxDecoration(border:Border.all(color:Colors.white24)),child:RepaintBoundary(key:previewKey,child:AnimatedBuilder(animation:anim,builder:(c,_){return CustomPaint(size:Size.infinite,painter:VideoCodPainter(anim.value,codeText,shape,myColor,fontSize));})))),
+Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[ElevatedButton.icon(onPressed:saveShot,icon:const Icon(Icons.save),label:const Text('Save صورة')),ElevatedButton.icon(onPressed:(){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('دير Screen Record من التيليفون دابا 🎥')));},icon:const Icon(Icons.videocam),label:const Text('سجل فيديو')),ElevatedButton(onPressed:()=>setState(()=>fontSize=fontSize==10?13:10),child:Text(fontSize==10?'كبر الخط':'صغر الخط'))]),
+const SizedBox(height:12),
+]));}
+class VideoCodPainter extends CustomPainter{final double t;final String code;final String shape;final Color color;final double fs;VideoCodPainter(this.t,this.code,this.shape,this.color,this.fs);
+bool inside(double x,double y){
+if(shape=='heart'){final h=(x*x+y*y-0.38)*(x*x+y*y-0.38)*(x*x+y*y-0.38)-x*x*y*y*y;return h<0.005;}
+if(shape=='star'){final r=sqrt(x*x+y*y);final a=atan2(y,x);final star=0.75+0.25*cos(a*5);return r<star*0.8;}
+if(shape=='hsisa'){return (y>-0.1&&y<0.1&&x.abs()<0.8)||(x>-0.7&&x<-0.5&&y.abs()<0.6)||(x>0.5&&x<0.7&&y.abs()<0.6);}
+return x*x+y*y<0.62;}
+@override void paint(Canvas canvas,Size size){canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
+final words=code.split('\n').map((e)=>e.trim()).where((e)=>e.isNotEmpty).toList();if(words.isEmpty)return;
+for(var gy=0;gy<48;gy++){for(var gx=0;gx<28;gx++){final x=(gx/28)*2-1,y=(gy/48)*2-1;if(!inside(x,y))continue;
+final idx=(gx+gy*3+(t*12).toInt())%words.length;final w=words[idx];
+final glow=0.55+0.45*sin(t*6+gx*0.6+gy*0.4);
+final tp=TextPainter(text:TextSpan(text:w,style:TextStyle(color:color.withOpacity(glow),fontSize:fs,fontFamily:'monospace',fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout();
+tp.paint(canvas,Offset(gx/28*size.width,gy/48*size.height));
+canvas.drawCircle(Offset(gx/28*size.width+3,gy/48*size.height+3),1.2,Paint()..color:Colors.white.withOpacity(0.35*glow));}}}
+@override bool shouldRepaint(VideoCodPainter o)=>o.t!=t||o.code!=code||o.shape!=shape||o.color!=color;}
+class SignPage extends StatefulWidget{const SignPage({super.key});@override State<SignPage> createState()=>_SignState();}
+class _SignState extends State<SignPage>{
+bool isMorocco=true;String heard='';final ctrl=TextEditingController();final tts2=FlutterTts();
+final Map<String,Map<String,String>> signs={
+'salam':{'morocco':'🤚 يد مفتوحة قدام الوجه، و حركها شوية لقدام','asl':'🤚 Hello - يد مفتوحة من الجبهة لقدام'},
+'labas':{'morocco':'👉 صبعك كيشير ليك، و يدك كطلع و تهبط','asl':'👍 How are you - يدك على صدرك و كطلع'},
+'chokran':{'morocco':'🤲 يدك على فمك و كتهبط لتحت','asl':'🤲 Thank you - يدك على شفايفك و كتهبط'},
+'ah':{'morocco':'👍 صبعك الفوق، راسك كيهز','asl':'👍 Yes - يد مسدودة كتهز بحال راسك'},
+'la':{'morocco':'☝️ صبعك كيتحرك يمين و يسار','asl':'👎 No - صبعك كيقطع الهوا'},
+'bghit':{'morocco':'🤲 بجوج يدين مفتوحين لعندك','asl':'🙏 Want - يدين مفتوحين و كتجرهم لعندك'},
+'ma':{'morocco':'🤲 يد مفتوحة كتشير لفمك','asl':'🍽️ Eat - يدك كتمشي لفمك'},
+'cherb':{'morocco':'🤏 يدك بحال كاس و كتطلع لفمك','asl':'🥤 Drink - يدك بحال كاس لفمك'},
+'3afak':{'morocco':'🤲 بجوج يدين مفتوحين و كتطلب','asl':'🙏 Please - يدك على صدرك و كتدور'},
+'smah':{'morocco':'🤲 يدك على صدرك','asl':'🙏 Sorry - يدك كتدور على صدرك'},
+'ana':{'morocco':'👉 صبعك كيشير لصدرك','asl':'👉 Me - صبعك على صدرك'},
+'nta':{'morocco':'👉 صبعك كيشير لقدام','asl':'👉 You - صبعك لقدام'},
+'bay':{'morocco':'👋 يدك مفتوحة كتسلم','asl':'👋 Bye - يدك كتسلم'},
+'mama':{'morocco':'🤚 يدك على خدك','asl':'🤚 Mom - صبعك على خدك'},
+'baba':{'morocco':'🤚 يدك على جبهتك','asl':'🤚 Dad - صبعك على جبهتك'},
+};
+List<Map<String,String>> getResults(){
+final words=heard.toLowerCase().replaceAll('?', '').replaceAll(',', '').split(RegExp(r'\s+')).where((e)=>e.isNotEmpty).toList();
+return words.map((w){
+String key=w;
+if(['salam','salut','hello','hi','hey'].contains(w)) key='salam';
+if(['chokran','merci','thanks','thank'].contains(w)) key='chokran';
+if(['labas','kidayr','kif','how'].contains(w)) key='labas';
+if(['ah','oui','yes','yeah'].contains(w)) key='ah';
+if(['la','non','no'].contains(w)) key='la';
+if(['bghit','brit','want','veux'].contains(w)) key='bghit';
+if(['ma','makla','eat','manger'].contains(w)) key='ma';
+if(['cherb','drink','boire'].contains(w)) key='cherb';
+if(['3afak','svp','please'].contains(w)) key='3afak';
+if(['smah','desole','sorry'].contains(w)) key='smah';
+if(['ana','moi','me','i'].contains(w)) key='ana';
+if(['nta','nti','toi','you'].contains(w)) key='nta';
+if(['bay','bslama','bye'].contains(w)) key='bay';
+if(['mama','maman','mom'].contains(w)) key='mama';
+if(['baba','papa','dad'].contains(w)) key='baba';
+final d=signs[key];
+return {'word':w,'desc':d==null?'🤷 هاد الكلمة باقي ما زدتهاش، قولي ليا نزيدها':(isMorocco?d['morocco']!:d['asl']!)};
+}).toList();
+}
+Future<void> speakWord(String w)async{try{await tts2.setLanguage(isMorocco?'ar-SA':'en-US');await tts2.speak(w);}catch(_){}}
+@override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('SIGN - لغة الإشارة',style:TextStyle(fontFamily:'monospace',fontWeight:FontWeight.bold))),
+body:Column(children:[
+Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=true),child:Container(padding:const EdgeInsets.all(14),color:isMorocco?Colors.green:Colors.white10,alignment:Alignment.center,child:const Text('🇲🇦 مغربية',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=false),child:Container(padding:const EdgeInsets.all(14),color:!isMorocco?Colors.blue:Colors.white10,alignment:Alignment.center,child:const Text('🇺🇸 ASL',style:TextStyle(fontWeight:FontWeight.bold)))))]),
+Padding(padding:const EdgeInsets.all(12),child:Text(heard.isEmpty?'كتب شنو بغيتي تقول...':heard,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold),textAlign:TextAlign.center)),
+Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[Expanded(child:TextField(controller:ctrl,decoration:const InputDecoration(hintText:'كتب هنا... مثال: سلام شكرا',border:OutlineInputBorder()),onSubmitted:(v){setState(()=>heard=v);})),const SizedBox(width:8),ElevatedButton(onPressed:(){setState(()=>heard=ctrl.text);},child:const Text('ترجم'))])),
+const SizedBox(height:10),
+Wrap(spacing:8,children:[for(final w in['سلام','شكرا','بغيت','ماما','بابا'])ActionChip(label:Text(w),onPressed:(){setState(()=>heard=w=='سلام'?'salam':w=='شكرا'?'chokran':w=='بغيت'?'bghit':w=='ماما'?'mama':'baba');})]),
+const SizedBox(height:10),
+Expanded(child:ListView(children:[for(final r in getResults())Container(margin:const EdgeInsets.symmetric(horizontal:12,vertical:6),padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:Colors.white.withOpacity(0.06),border:Border.all(color:Colors.white24),borderRadius:BorderRadius.circular(16)),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(r['word']!,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(r['desc']!,style:const TextStyle(fontSize:16,height:1.4))])),IconButton(onPressed:()=>speakWord(r['word']!),icon:const Icon(Icons.volume_up))]))])),
+const Padding(padding:EdgeInsets.all(10),child:Text('كتب الجملة و غادي يترجمها ليك. النسخة ديال الميكرو غادي نزيدوها من بعد بـ speech_to_text.',style:TextStyle(color:Colors.white54,fontSize:12),textAlign:TextAlign.center)),
+]));}
