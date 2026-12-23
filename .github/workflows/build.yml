@@ -33,12 +33,14 @@ jobs:
       - name: Add Hsisa code
         run: |
           cp main.dart/main.dart app/lib/main.dart
+          if [ -f sign_page.dart ]; then cp sign_page.dart app/lib/sign_page.dart; echo "sign_page copied"; fi
+          if [ -f main.dart/sign_page.dart ]; then cp main.dart/sign_page.dart app/lib/sign_page.dart; echo "sign_page from main.dart copied"; fi
           wc -l app/lib/main.dart
           ls -l app/lib/
 
       - name: Add packages - AKHIR NOSKHA
         working-directory: app
-        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image camera
+        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image camera google_generative_ai
 
       - name: Add new app icon
         working-directory: app
@@ -281,7 +283,6 @@ jobs:
         run: |
           python3 -c "
           import os, glob
-          # settings.gradle.kts - Kotlin 2.2
           for p in glob.glob('app/android/settings.gradle*'):
               t=open(p).read()
               t=t.replace('2.1.0','2.2.0').replace('1.9.0','2.2.0')
@@ -289,7 +290,6 @@ jobs:
                   t=t.replace(\"id('org.jetbrains.kotlin.android') version '2.1.0'\", \"id('org.jetbrains.kotlin.android') version '2.2.0'\")
               open(p,'w').write(t)
               print('settings: '+p)
-          # build.gradle.kts - NDK 27 + lint off
           path='app/android/app/build.gradle.kts'
           if os.path.exists(path):
               t=open(path).read()
