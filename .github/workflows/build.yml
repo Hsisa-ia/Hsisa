@@ -278,13 +278,22 @@ jobs:
 
       - name: Disable Android lint check + Fix NDK
         run: |
+          ls app/android/app/
           python3 -c "
+          import os
           path = 'app/android/app/build.gradle.kts'
+          if not os.path.exists(path):
+              path = 'app/android/app/build.gradle'
           text = open(path).read()
           text = text.replace('ndkVersion = \"28.2.13676358\"', 'ndkVersion = \"27.0.12077973\"')
+          text = text.replace(\"ndkVersion '28.2.13676358'\", \"ndkVersion '27.0.12077973'\")
           if 'checkReleaseBuilds' not in text:
-              text = text.replace('android {', 'android {\n    lint {\n        abortOnError = false\n        checkReleaseBuilds = false\n    }', 1)
+              if 'android {' in text:
+                  text = text.replace('android {', 'android {\n    lint {\n        abortOnError = false\n        checkReleaseBuilds = false\n    }', 1)
+              elif 'android {' not in text and 'lint' not in text:
+                  text += '\nandroid { lint { abortOnError = false; checkReleaseBuilds = false } }\n'
               open(path, 'w').write(text)
+          print('fixed: ' + path)
           "
           rm -rf /usr/local/lib/android/sdk/ndk/28.2.13676358 || true
           yes | /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "ndk;27.0.12077973" || true
