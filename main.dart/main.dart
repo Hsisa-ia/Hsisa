@@ -406,52 +406,227 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     });
   }
   Widget pcScreen() {
-    final hour = now.hour.toString().padLeft(2, '0'); final min = now.minute.toString().padLeft(2, '0'); final sec = now.second.toString().padLeft(2, '0');
-    final cpu = 0.35 + 0.3 * sin(now.second / 9).abs(); final ram = 0.45 + 0.2 * cos(now.second / 13).abs(); final net = 0.25 + 0.55 * sin(now.second / 5).abs();
-    return Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
-      Column(children: [
-        AnimatedOpacity(opacity: pcStage >= 3 ? 1 : 0, duration: const Duration(milliseconds: 450), child: Container(height: 36, padding: const EdgeInsets.symmetric(horizontal: 14), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white38))), child: Row(children: [
-          edexText('$hour:$min:$sec', size: 12, color: Colors.white, bold: true), const SizedBox(width: 16), edexText('HSISA-UI', size: 11, color: Colors.white, bold: true), const Spacer(), const Icon(Icons.wifi, color: Colors.white, size: 15), const SizedBox(width: 12), const Icon(Icons.battery_full, color: Colors.white, size: 17), edexText('${now.day}/${now.month}', size: 10, color: Colors.white),
-        ]))),
-        Expanded(flex: 6, child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AnimatedOpacity(opacity: pcStage >= 4 ? 1 : 0, duration: const Duration(milliseconds: 500), child: Container(width: 76, padding: const EdgeInsets.all(10), decoration: const BoxDecoration(border: Border(right: BorderSide(color: Colors.white24))), child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            edexText('SYSTEM', size: 9, color: Colors.white, bold: true), const SizedBox(height: 12), statBar('CPU', cpu), statBar('RAM', ram), statBar('NET', net), edexText('APPS ${allApps.length}', size: 8), edexText('USER hsisa', size: 8), edexText('SEC armed', size: 8), const SizedBox(height: 14),
-            edexBtn('MATRIX', Icons.code, () { setState(() => pcMode = false); toggleX(); }), edexBtn('FLASH', Icons.flashlight_on, () => runCommand('d')), edexBtn('LOCK', Icons.lock, () => runCommand('kh')),
-          ]))))),
-          Expanded(child: Container(margin: const EdgeInsets.all(10), decoration: BoxDecoration(border: Border.all(color: Colors.white54), color: Colors.black), child: Stack(children: [
-            Column(children: [
-              Container(height: 30, padding: const EdgeInsets.symmetric(horizontal: 12), decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white38))), child: Row(children: [ edexText('TERMINAL', size: 10, color: Colors.white, bold: true), const Spacer(), edexText('ghost@hsisa', size: 8) ])),
-              Expanded(child: Directionality(textDirection: TextDirection.ltr, child: ListView.builder(controller: scroll, padding: const EdgeInsets.all(12), itemCount: lines.length, itemBuilder: (c, i) { final l = lines[i]; return Text(l.isEmpty ? ' ' : l, textDirection: TextDirection.ltr, style: TextStyle(color: l.startsWith('ghost@') ? Colors.white : Colors.white70, fontFamily: 'monospace', fontSize: 10.5, height: 1.5)); }))),
-              Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white38))), child: Align(alignment: Alignment.centerLeft, child: Text('ghost@hsisa:~\$ $input▌', style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 11, fontWeight: FontWeight.bold)))),
-            ]),
-            Positioned(top: 38, right: 12, child: codeBox()),
-          ]))),
-          AnimatedOpacity(opacity: pcStage >= 4 ? 1 : 0, duration: const Duration(milliseconds: 500), child: Container(width: 76, padding: const EdgeInsets.all(10), decoration: const BoxDecoration(border: Border(left: BorderSide(color: Colors.white24))), child: SingleChildScrollView(child: Column(children: [
-            edexText('WORLD', size: 9, color: Colors.white, bold: true), greyMap(56), edexText('$hour:$min', size: 12, color: Colors.white, bold: true), const SizedBox(height: 12), statBar('NET', net), statBar('AI', 0.72), edexText('online', size: 8), const SizedBox(height: 14),
-            edexBtn('GHOST', Icons.terminal, () => setState(() => pcMode = false)), edexBtn('SILENT', Icons.volume_off, () => runCommand('sk')),
-          ])))),
-        ]))),
-        systemResult(),
-        Expanded(flex: 4, child: AnimatedSlide(offset: pcStage >= 2 ? Offset.zero : const Offset(0, 0.65), duration: const Duration(milliseconds: 650), curve: Curves.easeOutCubic, child: AnimatedOpacity(opacity: pcStage >= 2 ? 1 : 0, duration: const Duration(milliseconds: 450), child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(width: 140, padding: const EdgeInsets.all(10), decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white38), right: BorderSide(color: Colors.white24))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            edexText('FILES', size: 10, color: Colors.white, bold: true), const SizedBox(height: 12),
-            Expanded(child: GridView.count(crossAxisCount: 2, mainAxisSpacing: 14, crossAxisSpacing: 10, children: [
-              fileIcon(Icons.apps, 'APPS', () => openPcWin('Apps')), fileIcon(Icons.folder_open, 'hsisa/', () { setState(() => openFolder = null); openPcWin('Files'); loadVault(); }),
-              for (final f in folders.take(8)) fileIcon(Icons.folder, f, () { setState(() => openFolder = f); openPcWin('Files'); loadVault(); }),
-              fileIcon(Icons.note, 'NOTES', () => runCommand('kt')), fileIcon(Icons.delete, 'TRASH', () { setState(() => openFolder = '.trash'); openPcWin('Files'); loadVault(); }),
-            ])),
-          ]))),
-          Expanded(child: Container(decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white38))), child: Column(children: [
-            Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 0), child: Row(children: [ edexText('KEYBOARD', size: 10, color: Colors.white, bold: true), const Spacer(), edexText('EN', size: 9) ])),
-            Expanded(child: SingleChildScrollView(child: Row(children: [ Expanded(child: keyboard()), SizedBox(width: 50, height: 230, child: InkWell(onTap: submit, child: Container(alignment: Alignment.center, decoration: BoxDecoration(border: Border.all(color: Colors.white54), color: Colors.white.withOpacity(0.10)), child: const Text('⏎', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)))) ])))),
-          ]))),
-        ]))))),
-        if (pcWin.isNotEmpty && pcMin) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => pcMin = false), child: Text(pcWin, style: const TextStyle(color: Colors.white, fontFamily: 'monospace')))),
-      ]),
-      if (pcStage < 2) Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 20), decoration: BoxDecoration(color: Colors.black, border: Border.all(color: Colors.white, width: 1.5)), child: Text(pcStage == 0 ? 'HSISA-UI' : 'Welcome back, hsisa', style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2)))),
-      if (codeBoxOn && codeBoxBig) Positioned.fill(child: Padding(padding: const EdgeInsets.all(12), child: codeBox(big: true))),
-      if (pcWin.isNotEmpty && !pcMin) pcWindow(),
-    ])));
+    final hour = now.hour.toString().padLeft(2, '0');
+    final min = now.minute.toString().padLeft(2, '0');
+    final sec = now.second.toString().padLeft(2, '0');
+    final cpu = 0.35 + 0.3 * sin(now.second / 9).abs();
+    final ram = 0.45 + 0.2 * cos(now.second / 13).abs();
+    final net = 0.25 + 0.55 * sin(now.second / 5).abs();
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                AnimatedOpacity(
+                  opacity: pcStage >= 3 ? 1 : 0,
+                  duration: const Duration(milliseconds: 450),
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white38))),
+                    child: Row(
+                      children: [
+                        edexText('$hour:$min:$sec', size: 12, color: Colors.white, bold: true),
+                        const SizedBox(width: 16),
+                        edexText('HSISA-UI', size: 11, color: Colors.white, bold: true),
+                        const Spacer(),
+                        const Icon(Icons.wifi, color: Colors.white, size: 15),
+                        const SizedBox(width: 12),
+                        const Icon(Icons.battery_full, color: Colors.white, size: 17),
+                        edexText('${now.day}/${now.month}', size: 10, color: Colors.white),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 6,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AnimatedOpacity(
+                        opacity: pcStage >= 4 ? 1 : 0,
+                        duration: const Duration(milliseconds: 500),
+                        child: Container(
+                          width: 76,
+                          padding: const EdgeInsets.all(10),
+                          decoration: const BoxDecoration(border: Border(right: BorderSide(color: Colors.white24))),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                edexText('SYSTEM', size: 9, color: Colors.white, bold: true),
+                                const SizedBox(height: 12),
+                                statBar('CPU', cpu),
+                                statBar('RAM', ram),
+                                statBar('NET', net),
+                                edexText('APPS ${allApps.length}', size: 8),
+                                edexText('USER hsisa', size: 8),
+                                edexText('SEC armed', size: 8),
+                                const SizedBox(height: 14),
+                                edexBtn('MATRIX', Icons.code, () { setState(() => pcMode = false); toggleX(); }),
+                                edexBtn('FLASH', Icons.flashlight_on, () => runCommand('d')),
+                                edexBtn('LOCK', Icons.lock, () => runCommand('kh')),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(border: Border.all(color: Colors.white54), color: Colors.black),
+                          child: Stack(
+                            children: [
+                              Column(
+                                children: [
+                                  Container(
+                                    height: 30,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                    decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white38))),
+                                    child: Row(
+                                      children: [
+                                        edexText('TERMINAL', size: 10, color: Colors.white, bold: true),
+                                        const Spacer(),
+                                        edexText('ghost@hsisa', size: 8),
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Directionality(
+                                      textDirection: TextDirection.ltr,
+                                      child: ListView.builder(
+                                        controller: scroll,
+                                        padding: const EdgeInsets.all(12),
+                                        itemCount: lines.length,
+                                        itemBuilder: (c, i) {
+                                          final l = lines[i];
+                                          return Text(l.isEmpty ? ' ' : l, textDirection: TextDirection.ltr, style: TextStyle(color: l.startsWith('ghost@') ? Colors.white : Colors.white70, fontFamily: 'monospace', fontSize: 10.5, height: 1.5));
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white38))),
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text('ghost@hsisa:~\$ $input▌', style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 11, fontWeight: FontWeight.bold)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Positioned(top: 38, right: 12, child: codeBox()),
+                            ],
+                          ),
+                        ),
+                      ),
+                      AnimatedOpacity(
+                        opacity: pcStage >= 4 ? 1 : 0,
+                        duration: const Duration(milliseconds: 500),
+                        child: Container(
+                          width: 76,
+                          padding: const EdgeInsets.all(10),
+                          decoration: const BoxDecoration(border: Border(left: BorderSide(color: Colors.white24))),
+                          child: SingleChildScrollView(
+                            child: Column(
+                              children: [
+                                edexText('WORLD', size: 9, color: Colors.white, bold: true),
+                                greyMap(56),
+                                edexText('$hour:$min', size: 12, color: Colors.white, bold: true),
+                                const SizedBox(height: 12),
+                                statBar('NET', net),
+                                statBar('AI', 0.72),
+                                edexText('online', size: 8),
+                                const SizedBox(height: 14),
+                                edexBtn('GHOST', Icons.terminal, () => setState(() => pcMode = false)),
+                                edexBtn('SILENT', Icons.volume_off, () => runCommand('sk')),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                systemResult(),
+                Expanded(
+                  flex: 4,
+                  child: AnimatedSlide(
+                    offset: pcStage >= 2 ? Offset.zero : const Offset(0, 0.65),
+                    duration: const Duration(milliseconds: 650),
+                    curve: Curves.easeOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: pcStage >= 2 ? 1 : 0,
+                      duration: const Duration(milliseconds: 450),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            width: 140,
+                            padding: const EdgeInsets.all(10),
+                            decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white38), right: BorderSide(color: Colors.white24))),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                edexText('FILES', size: 10, color: Colors.white, bold: true),
+                                const SizedBox(height: 12),
+                                Expanded(
+                                  child: GridView.count(
+                                    crossAxisCount: 2,
+                                    mainAxisSpacing: 14,
+                                    crossAxisSpacing: 10,
+                                    children: [
+                                      fileIcon(Icons.apps, 'APPS', () => openPcWin('Apps')),
+                                      fileIcon(Icons.folder_open, 'hsisa/', () { setState(() => openFolder = null); openPcWin('Files'); loadVault(); }),
+                                      for (final f in folders.take(8)) fileIcon(Icons.folder, f, () { setState(() => openFolder = f); openPcWin('Files'); loadVault(); }),
+                                      fileIcon(Icons.note, 'NOTES', () => runCommand('kt')),
+                                      fileIcon(Icons.delete, 'TRASH', () { setState(() => openFolder = '.trash'); openPcWin('Files'); loadVault(); }),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Container(
+                              decoration: const BoxDecoration(border: Border(top: BorderSide(color: Colors.white38))),
+                              child: Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                                    child: Row(children: [ edexText('KEYBOARD', size: 10, color: Colors.white, bold: true), const Spacer(), edexText('EN', size: 9) ]),
+                                  ),
+                                  Expanded(
+                                    child: SingleChildScrollView(
+                                      child: Row(
+                                        children: [
+                                          Expanded(child: keyboard()),
+                                          SizedBox(width: 50, height: 230, child: InkWell(onTap: submit, child: Container(alignment: Alignment.center, decoration: BoxDecoration(border: Border.all(color: Colors.white54), color: Colors.white.withOpacity(0.10)), child: const Text('⏎', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold))))),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (pcWin.isNotEmpty && pcMin) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => pcMin = false), child: Text(pcWin, style: const TextStyle(color: Colors.white, fontFamily: 'monospace')))),
+              ],
+            ),
+            if (pcStage < 2) Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 20), decoration: BoxDecoration(color: Colors.black, border: Border.all(color: Colors.white, width: 1.5)), child: Text(pcStage == 0 ? 'HSISA-UI' : 'Welcome back, hsisa', style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2)))),
+            if (codeBoxOn && codeBoxBig) Positioned.fill(child: Padding(padding: const EdgeInsets.all(12), child: codeBox(big: true))),
+            if (pcWin.isNotEmpty && !pcMin) pcWindow(),
+          ],
+        ),
+      ),
+    );
   }
   Widget introScreen() {
     if (introPhase == 3) { return TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 1100), builder: (c, t, _) => Container(color: Colors.black, child: CustomPaint(size: Size.infinite, painter: ShatterPainter(t)))); }
@@ -478,7 +653,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     return PopScope(canPop: false, onPopInvokedWithResult: (didPop, result) { if (!didPop) { onBack(); } }, child: page);
   }
 }
-        const continents = <List<List<double>>>[
+const continents = <List<List<double>>>[
   [[-168, 66], [-140, 70], [-110, 68], [-85, 66], [-65, 50], [-70, 42], [-80, 32], [-90, 29], [-97, 22], [-90, 21], [-83, 9], [-97, 16], [-110, 24], [-122, 37], [-145, 60], [-165, 60]],
   [[-79, 9], [-64, 10], [-44, -3], [-40, -22], [-58, -39], [-68, -54], [-73, -37], [-80, -5], [-77, 4]],
   [[-17, 15], [-9, 31], [10, 37], [25, 32], [35, 24], [48, 11], [40, -15], [28, -33], [15, -27], [9, -1], [-8, 4]],
