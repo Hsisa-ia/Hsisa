@@ -245,7 +245,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
   Future<void> toggleLock(dynamic app) async {
     List<dynamic> lp = []; try { lp = await home.invokeMethod<List<dynamic>>('getLocked') ?? []; } catch (e) { }
     final pkgs = lp.map((e) => e.toString()).toList();
-    if (pkgs.contains(app.packageName)) { pkgs.remove(app.packageName); add('🔓 UNLOCKED :: ${app.name}'); } else { pkgs.add(app.packageName); add('🔒 LOCKED :: ${app.name}'); try { await home.invokeMethod('openAccessibility'); } catch (e) { } }
+    if (pkgs.contains(app.packageName)) { pkgs.remove(app.packageName); add('UNLOCKED :: ${app.name}'); } else { pkgs.add(app.packageName); add('LOCKED :: ${app.name}'); try { await home.invokeMethod('openAccessibility'); } catch (e) { } }
     try { await home.invokeMethod('setLocked', { 'packages': pkgs }); } catch (e) { }
   }
   void choose(List<dynamic> f, String a) { pending = f; pendingAction = a; add('Found ${f.length} apps, type number:'); for (var i = 0; i < f.length; i++) { add('${i + 1}. ${f[i].name}'); } }
@@ -286,18 +286,18 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     if (lower.startsWith('loun ')) { const th = { 'azra9': Color(0xFF38BDF8), 'akhdar': Color(0xFF22C55E), 'ahmar': Color(0xFFEF4444), 'banafsaji': Color(0xFFA855F7), 'asfar': Color(0xFFFACC15) }; final col = th[lower.substring(5).trim()]; if (col == null) { add('Themes: azra9 akhdar ahmar banafsaji asfar'); } else { setState(() => purple = col); } return; }
     if (lower.startsWith('khat ')) { final n = lower.substring(5).trim(); setState(() => font = n == 'kbir' ? 16 : n == 'sghir' ? 10.5 : 12.5); return; }
     if (lower == 'clear') { setState(() => lines.clear()); live = false; return; }
-    if (lower == 'copy') { if (lastGen.isEmpty) { add('Nothing to copy'); } else { await Clipboard.setData(ClipboardData(text: lastGen)); add('COPIED ✅'); } return; }
+    if (lower == 'copy') { if (lastGen.isEmpty) { add('Nothing to copy'); } else { await Clipboard.setData(ClipboardData(text: lastGen)); add('COPIED'); } return; }
     if (lower == 'khr') { sessionUnlocked = false; setState(() { locked = true; exitMode = true; lockMsg = 'ENTER EXIT CODE'; filesMode = false; xMode = false; pcMode = false; }); xTimer?.cancel(); return; }
-    if (lower == 'flash') { var on = false; try { on = await home.invokeMethod<bool>('flash') ?? false; } catch (e) { } add(on ? 'FLASH :: ON 🔦' : 'FLASH :: OFF'); return; }
-    if (lower == 'sakat') { var s = false; try { s = await home.invokeMethod<bool>('sakat') ?? false; } catch (e) { } add(s ? 'SILENT :: ON 🔇' : 'SILENT :: OFF 🔊'); return; }
+    if (lower == 'flash') { var on = false; try { on = await home.invokeMethod<bool>('flash') ?? false; } catch (e) { } add(on ? 'FLASH :: ON' : 'FLASH :: OFF'); return; }
+    if (lower == 'sakat') { var s = false; try { s = await home.invokeMethod<bool>('sakat') ?? false; } catch (e) { } add(s ? 'SILENT :: ON' : 'SILENT :: OFF'); return; }
     if (lower == 'sys') { var level = -1; try { level = await Battery().batteryLevel; } catch (e) { } addMany(['BATTERY :: $level%', 'APPS :: ${allApps.length}']); return; }
-    if (lower.startsWith('note ')) { try { await home.invokeMethod('noteAdd', { 'note': text.substring(5).trim() }); add('NOTE SAVED 🔒'); } catch (e) { add('ERROR note: $e'); } return; }
+    if (lower.startsWith('note ')) { try { await home.invokeMethod('noteAdd', { 'note': text.substring(5).trim() }); add('NOTE SAVED'); } catch (e) { add('ERROR note: $e'); } return; }
     if (lower == 'notes') { var n = ''; try { n = await home.invokeMethod<String>('notesGet') ?? ''; } catch (e) { } if (n.trim().isEmpty) { add('No notes'); } else { lastGen = n; addMany(n.trim().split('\n')); } return; }
-    if (lower == 'hal') { try { await home.invokeMethod('setLocked', { 'packages': <String>[] }); } catch (e) { } add('ALL APPS UNLOCKED 🔓'); return; }
+    if (lower == 'hal') { try { await home.invokeMethod('setLocked', { 'packages': <String>[] }); } catch (e) { } add('ALL APPS UNLOCKED'); return; }
     if (lower.startsWith('hder ') || lower.startsWith('comment ')) { final isCode = lower.startsWith('comment '); setState(() => busy = true); add('HSISA AI :: thinking...'); final o = await aiText(text.substring(text.indexOf(' ') + 1).trim(), system: isCode ? 'Reply with ONLY complete code.' : 'أنت Hsisa داخل terminal. جاوب بالدارجة إلا هضر معاك بالدارجة.', tokens: isCode ? 3000 : 500); if (o == null) { add('ERROR: server busy'); } else { if (isCode) { lastGen = o; } await typeOut(o.split('\n')); } if (mounted) { setState(() => busy = false); } return; }
     if (!await loadApps()) { return; }
     if (lower == 'apps') { add('APPS :: ${allApps.length}'); await typeOut(allApps.map((a) => a.name.toString()).toList()); return; }
-    if (lower == '9fal list') { List<dynamic> lp = []; try { lp = await home.invokeMethod<List<dynamic>>('getLocked') ?? []; } catch (e) { } if (lp.isEmpty) { add('No locked apps'); } for (final pkg in lp) { final a = allApps.where((x) => x.packageName == pkg).toList(); add('🔒 ${a.isEmpty ? pkg : a.first.name}'); } return; }
+    if (lower == '9fal list') { List<dynamic> lp = []; try { lp = await home.invokeMethod<List<dynamic>>('getLocked') ?? []; } catch (e) { } if (lp.isEmpty) { add('No locked apps'); } for (final pkg in lp) { final a = allApps.where((x) => x.packageName == pkg).toList(); add('${a.isEmpty ? pkg : a.first.name}'); } return; }
     if (lower.startsWith('9fal')) { final code = lower.substring(4).trim(); if (code.length < 2) { return; } final f = findApps(code); if (f.isEmpty) { add('No app'); return; } if (f.length > 1) { choose(f, 'lock'); return; } await toggleLock(f.first); return; }
     if (lower.startsWith('play go')) { final code = lower.substring(7).trim(); if (code.isEmpty) { return; } final f = findApps(code); add('L9IT ${f.length} :: ${f.map((a) => a.name).join(', ')}'); if (f.isEmpty) { return; } if (f.length > 1) { choose(f, 'open'); return; } await launchApp(f.first); return; }
     final f = findApps(lower); if (f.isEmpty) { add('App not found: $lower'); return; } if (f.length > 1) { choose(f, 'open'); return; } await launchApp(f.first);
@@ -478,35 +478,50 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
     return PopScope(canPop: false, onPopInvokedWithResult: (didPop, result) { if (!didPop) { onBack(); } }, child: page);
   }
 }
-const continents = <List<List<double>>>[
-  [[-168, 66], [-140, 70], [-125, 71], [-110, 68], [-95, 69], [-85, 66], [-80, 62], [-78, 58], [-65, 50], [-60, 46], [-70, 42], [-74, 39], [-76, 35], [-80, 32], [-81, 26], [-84, 30], [-89, 29], [-94, 29], [-97, 26], [-97, 22], [-94, 18], [-90, 21], [-87, 21], [-83, 9], [-79, 9], [-83, 15], [-90, 14], [-97, 16], [-102, 20], [-105, 23], [-110, 24], [-114, 30], [-117, 33], [-122, 37], [-124, 46], [-130, 54], [-145, 60], [-158, 58], [-165, 60]],
-  [[-79, 9], [-72, 12], [-64, 10], [-52, 5], [-44, -3], [-35, -8], [-39, -15], [-40, -22], [-48, -26], [-52, -33], [-58, -39], [-65, -41], [-65, -45], [-68, -50], [-68, -54], [-71, -54], [-74, -50], [-73, -44], [-73, -37], [-71, -30], [-70, -20], [-70, -18], [-75, -15], [-77, -12], [-80, -5], [-80, 1], [-77, 4]],
-  [[-17, 15], [-16, 21], [-13, 28], [-9, 31], [-6, 35], [3, 37], [10, 37], [11, 34], [20, 32], [25, 32], [30, 31], [32, 31], [34, 28], [35, 24], [37, 22], [39, 20], [41, 16], [43, 12], [48, 11], [51, 12], [48, 5], [42, -2], [40, -8], [40, -15], [36, -20], [33, -26], [28, -33], [20, -35], [17, -32], [15, -27], [12, -18], [13, -12], [9, -1], [9, 4], [4, 6], [-2, 5], [-8, 4], [-13, 8]],
-  [[-9, 43], [-9, 37], [-2, 37], [0, 39], [3, 42], [7, 44], [10, 44], [12, 42], [15, 40], [16, 38], [18, 40], [19, 42], [23, 36], [24, 38], [23, 40], [26, 41], [28, 41], [30, 46], [28, 45], [32, 46], [38, 47], [40, 50], [48, 52], [55, 51], [60, 55], [68, 55], [75, 50], [85, 50], [95, 50], [105, 52], [115, 53], [122, 53], [130, 48], [135, 45], [140, 40], [142, 35], [129, 33], [122, 31], [120, 25], [108, 15], [105, 8], [103, 2], [100, 7], [98, 16], [92, 21], [89, 22], [80, 13], [77, 8], [72, 20], [66, 25], [57, 27], [52, 29], [50, 24], [55, 24], [59, 22], [55, 17], [45, 12], [43, 12], [39, 20], [35, 28], [36, 36], [30, 36], [27, 37], [22, 37], [19, 42], [12, 44], [3, 43], [-2, 44], [-2, 48], [-5, 48], [-2, 50], [0, 51], [5, 53], [8, 54], [8, 57], [5, 58], [5, 60], [10, 65], [18, 69], [25, 71], [35, 68], [45, 68], [60, 69], [75, 72], [90, 75], [105, 77], [120, 73], [135, 72], [150, 70], [165, 69], [178, 66], [170, 60], [160, 55], [150, 50], [142, 45]],
-  [[113, -22], [114, -28], [115, -34], [118, -35], [124, -33], [130, -32], [134, -33], [136, -35], [138, -35], [140, -38], [145, -38], [150, -37], [153, -32], [153, -27], [151, -24], [149, -20], [146, -19], [143, -15], [142, -11], [142, -14], [141, -17], [136, -15], [136, -12], [132, -11], [130, -12], [126, -14], [122, -17], [118, -20]],
+        const continents = <List<List<double>>>[
+  [[-168, 66], [-140, 70], [-110, 68], [-85, 66], [-65, 50], [-70, 42], [-80, 32], [-90, 29], [-97, 22], [-90, 21], [-83, 9], [-97, 16], [-110, 24], [-122, 37], [-145, 60], [-165, 60]],
+  [[-79, 9], [-64, 10], [-44, -3], [-40, -22], [-58, -39], [-68, -54], [-73, -37], [-80, -5], [-77, 4]],
+  [[-17, 15], [-9, 31], [10, 37], [25, 32], [35, 24], [48, 11], [40, -15], [28, -33], [15, -27], [9, -1], [-8, 4]],
+  [[-9, 43], [10, 44], [20, 32], [35, 24], [50, 24], [60, 55], [85, 50], [110, 52], [135, 45], [120, 25], [100, 7], [80, 13], [55, 17], [35, 28], [12, 44], [5, 58], [25, 71], [60, 69], [105, 77], [150, 70], [178, 66], [142, 45]],
+  [[113, -22], [118, -35], [135, -33], [150, -37], [151, -24], [142, -11], [130, -12], [118, -20]],
 ];
 class MatrixPainter extends CustomPainter {
-  final double t; MatrixPainter(this.t); static final cache = <String, TextPainter>{};
-  static TextPainter painterFor(String ch, int level, double size) { if (cache.length > 400) { cache.clear(); } return cache.putIfAbsent('$ch|$level|${size.round()}', () => TextPainter(text: TextSpan(text: ch, style: TextStyle(color: level == 3 ? Colors.white : level == 2 ? const Color(0xFF9DFFB0) : level == 1 ? const Color(0xFF00CC33) : const Color(0xFF005C17), fontFamily: 'monospace', fontSize: size, fontWeight: FontWeight.bold)), textDirection: TextDirection.ltr)..layout()); }
-  static String bitAt(int x, int y, int frame) { var h = (x * 73856093) ^ (y * 19349663) ^ (frame * 83492791); h = h ^ (h >> 13); h = h * 1274126177; h = h ^ (h >> 16); return h.isEven ? '0' : '1'; }
+  final double t; MatrixPainter(this.t);
   static bool insideSkull(double x, double y) {
-    final cranium = (x * x) / (0.80 * 0.80) + ((y + 0.20) * (y + 0.20)) / (0.74 * 0.74) <= 1; final jaw = (x * x) / (0.50 * 0.50) + ((y - 0.48) * (y - 0.48)) / (0.44 * 0.44) <= 1;
+    final cranium = (x * x) / 0.64 + ((y + 0.20) * (y + 0.20)) / 0.5476 <= 1;
+    final jaw = (x * x) / 0.25 + ((y - 0.48) * (y - 0.48)) / 0.1936 <= 1;
     if (!cranium && !jaw) { return false; }
-    if (((x + 0.35) * (x + 0.35) + (y - 0.08) * (y - 0.08)) < 0.21 * 0.21) { return false; }
-    if (((x - 0.35) * (x - 0.35) + (y - 0.08) * (y - 0.08)) < 0.21 * 0.21) { return false; }
-    final noseY = (y - 0.30) / 0.24; if (y > 0.30 && y < 0.54 && x.abs() < 0.035 + 0.075 * noseY) { return false; }
-    if (((x + 0.78) * (x + 0.78) + (y - 0.46) * (y - 0.46)) < 0.30 * 0.30) { return false; }
-    if (((x - 0.78) * (x - 0.78) + (y - 0.46) * (y - 0.46)) < 0.30 * 0.30) { return false; }
+    if (((x + 0.35) * (x + 0.35) + (y - 0.08) * (y - 0.08)) < 0.0441) { return false; }
+    if (((x - 0.35) * (x - 0.35) + (y - 0.08) * (y - 0.08)) < 0.0441) { return false; }
     return true;
   }
   @override void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..shader = RadialGradient(center: Alignment.center, radius: 1.1, colors: [const Color(0xFF063B1C), const Color(0xFF021A0C), Colors.black]).createShader(Offset.zero & size));
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
     const cell = 14.0; final cols = (size.width / cell).ceil(); final rows = (size.height / cell).ceil(); final frame = (t * 180).floor();
-    for (var col = 0; col < cols; col++) { for (var stream = 0; stream < 2; stream++) { if (stream == 1 && col % 2 == 1) { continue; } final speed = 2 + ((col + stream * 3) * 7) % 4; final head = ((frame * speed ~/ 3) + (col * 37) + (stream * rows ~/ 2)) % (rows + 24) - 12; for (var trail = 0; trail < 20; trail++) { final row = head - trail; if (row < 0 || row >= rows) { continue; } painterFor(bitAt(col + stream * 100, row, frame ~/ 2), trail == 0 ? 3 : trail < 4 ? 1 : 0, 10).paint(canvas, Offset(col * cell, row * cell)); } } }
+    for (var col = 0; col < cols; col++) {
+      for (var stream = 0; stream < 2; stream++) {
+        if (stream == 1 && col % 2 == 1) { continue; }
+        final speed = 2 + ((col + stream * 3) * 7) % 4;
+        final head = ((frame * speed ~/ 3) + (col * 37) + (stream * rows ~/ 2)) % (rows + 24) - 12;
+        for (var trail = 0; trail < 20; trail++) {
+          final row = head - trail; if (row < 0 || row >= rows) { continue; }
+          final ch = ((col * 73856093) ^ (row * 19349663) ^ ((frame ~/ 2) * 83492791)) % 2 == 0 ? '0' : '1';
+          final tp = TextPainter(text: TextSpan(text: ch, style: TextStyle(color: trail == 0 ? Colors.white : trail < 4 ? const Color(0xFF00CC33) : const Color(0xFF005C17), fontFamily: 'monospace', fontSize: 10, fontWeight: FontWeight.bold)), textDirection: TextDirection.ltr)..layout();
+          tp.paint(canvas, Offset(col * cell, row * cell));
+        }
+      }
+    }
     final skullW = min(size.width * 0.80, size.height * 0.52); final skullH = skullW * 1.12; final startX = (size.width - skullW) / 2; final startY = (size.height - skullH) / 2;
     canvas.drawCircle(Offset(size.width / 2, size.height / 2), skullW * 0.58, Paint()..color = const Color(0xFF00FF41).withOpacity(0.10)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 42));
     const step = 9.0; final nx = (skullW / step).ceil(); final ny = (skullH / step).ceil();
-    for (var gy = 0; gy < ny; gy++) { for (var gx = 0; gx < nx; gx++) { final x = (gx / nx) * 2 - 1; final y = (gy / ny) * 2 - 1; if (!insideSkull(x, y)) { continue; } painterFor(bitAt(gx, gy, frame ~/ 5), ((gx * 3 + gy + frame ~/ 6) % 17 == 0) ? 3 : 2, 7).paint(canvas, Offset(startX + gx * step, startY + gy * step)); } }
+    for (var gy = 0; gy < ny; gy++) {
+      for (var gx = 0; gx < nx; gx++) {
+        final x = (gx / nx) * 2 - 1; final y = (gy / ny) * 2 - 1; if (!insideSkull(x, y)) { continue; }
+        final ch = ((gx * 31 + gy * 17 + frame ~/ 5) % 2 == 0) ? '0' : '1';
+        final tp = TextPainter(text: TextSpan(text: ch, style: const TextStyle(color: Color(0xFF9DFFB0), fontFamily: 'monospace', fontSize: 7, fontWeight: FontWeight.bold)), textDirection: TextDirection.ltr)..layout();
+        tp.paint(canvas, Offset(startX + gx * step, startY + gy * step));
+      }
+    }
   }
   @override bool shouldRepaint(MatrixPainter o) { return o.t != t; }
 }
@@ -522,11 +537,9 @@ class ClockPainter extends CustomPainter {
 }
 class RadarPainter extends CustomPainter {
   final double t; RadarPainter(this.t);
-  static const cities = [[-7.6, 33.6], [2.3, 48.8], [0.0, 51.5], [-74.0, 40.7], [-118.2, 34.0], [-87.6, 41.8], [-46.6, -23.5], [-58.4, -34.6], [3.4, 6.5], [31.2, 30.0], [28.0, -26.2], [55.3, 25.2], [72.8, 19.0], [77.2, 28.6], [103.8, 1.3], [116.4, 39.9], [139.7, 35.7], [151.2, -33.8], [37.6, 55.7], [-99.1, 19.4], [18.4, -33.9], [67.0, 24.8]];
-  static const links = [[0, 1], [0, 9], [1, 2], [1, 18], [2, 3], [3, 4], [3, 5], [3, 19], [4, 16], [5, 6], [6, 7], [0, 8], [8, 20], [9, 11], [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [14, 17], [1, 9], [9, 10], [10, 20], [11, 21], [21, 12], [0, 3], [1, 11], [16, 17]];
+  static const cities = [[-7.6, 33.6], [2.3, 48.8], [0.0, 51.5], [-74.0, 40.7], [-118.2, 34.0], [-46.6, -23.5], [3.4, 6.5], [31.2, 30.0], [72.8, 19.0], [103.8, 1.3], [116.4, 39.9], [139.7, 35.7], [37.6, 55.7]];
+  static const links = [[0, 1], [0, 6], [1, 2], [1, 12], [2, 3], [3, 4], [3, 5], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [1, 7], [0, 3]];
   static bool inside(double lon, double lat, List<List<double>> poly) { var result = false; for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) { final xi = poly[i][0]; final yi = poly[i][1]; final xj = poly[j][0]; final yj = poly[j][1]; if (((yi > lat) != (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) { result = !result; } } return result; }
-  static final lights = _makeLights();
-  static List<List<double>> _makeLights() { final rnd = Random(7); final out = <List<double>>[]; while (out.length < 500) { final lon = -180 + rnd.nextDouble() * 360; final lat = -55 + rnd.nextDouble() * 130; for (final poly in continents) { if (inside(lon, lat, poly)) { out.add([lon, lat, rnd.nextDouble()]); break; } } } return out; }
   @override void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2); final r = size.width / 2; const blue = Color(0xFF38BDF8); const gold = Color(0xFFFFC46B);
     canvas.drawCircle(c, r * 1.05, Paint()..color = blue.withOpacity(0.28)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16));
@@ -536,7 +549,7 @@ class RadarPainter extends CustomPainter {
     Offset proj(double lon, double lat) { final d = diff(lon); return Offset(c.dx + sin(d * pi / 180) * cos(lat * pi / 180) * r, c.dy - sin(lat * pi / 180) * r); }
     bool vis(double lon) { return diff(lon).abs() < 88; }
     for (final poly in continents) { final path = Path(); var started = false; for (final pt in poly) { if (diff(pt[0]).abs() >= 90) { started = false; continue; } final o = proj(pt[0], pt[1]); if (!started) { path.moveTo(o.dx, o.dy); started = true; } else { path.lineTo(o.dx, o.dy); } } canvas.drawPath(path, Paint()..color = const Color(0xFF0A1E3A).withOpacity(0.85)..style = PaintingStyle.fill); canvas.drawPath(path, Paint()..color = gold.withOpacity(0.8)..style = PaintingStyle.stroke..strokeWidth = 1.1); }
-    for (final p in lights) { if (!vis(p[0])) { continue; } canvas.drawCircle(proj(p[0], p[1]), 0.7 + p[2] * 1.3, Paint()..color = gold.withOpacity(0.9)); }
+    final rnd = Random(7); for (var i = 0; i < 120; i++) { final lon = -180 + rnd.nextDouble() * 360; final lat = -55 + rnd.nextDouble() * 130; if (!vis(lon)) { continue; } var ok = false; for (final poly in continents) { if (inside(lon, lat, poly)) { ok = true; break; } } if (ok) { canvas.drawCircle(proj(lon, lat), 1.2, Paint()..color = gold.withOpacity(0.9)); } }
     for (final link in links) { final a = cities[link[0]]; final b = cities[link[1]]; if (!vis(a[0]) || !vis(b[0])) { continue; } if ((a[0] - b[0]).abs() > 170) { continue; } final pa = proj(a[0], a[1]); final pb = proj(b[0], b[1]); final mid = Offset((pa.dx + pb.dx) / 2, (pa.dy + pb.dy) / 2); final ctrl = c + (mid - c) * 1.22; canvas.drawPath(Path()..moveTo(pa.dx, pa.dy)..quadraticBezierTo(ctrl.dx, ctrl.dy, pb.dx, pb.dy), Paint()..color = blue.withOpacity(0.55)..style = PaintingStyle.stroke..strokeWidth = 0.9); }
     for (final city in cities) { if (!vis(city[0])) { continue; } canvas.drawCircle(proj(city[0], city[1]), 1.8, Paint()..color = Colors.white); }
     canvas.restore(); canvas.drawCircle(c, r, Paint()..color = blue.withOpacity(0.9)..style = PaintingStyle.stroke..strokeWidth = 1.6);
@@ -554,36 +567,11 @@ class ShatterPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
     final c = Offset(size.width / 2, size.height / 2); final maxR = sqrt(size.width * size.width + size.height * size.height) / 2;
     final crack = min(1.0, t * 2.6); final fall = max(0.0, (t - 0.32) / 0.68);
-    if (t < 0.12) { canvas.drawCircle(c, maxR * t * 2.2, Paint()..color = Colors.white.withOpacity((0.12 - t) * 4)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18)); }
     final rnd = Random(42); final angles = <double>[]; var a = 0.0; while (a < 2 * pi) { angles.add(a); a += 0.14 + rnd.nextDouble() * 0.24; }
-    final rings = [0.10, 0.20, 0.34, 0.52, 0.74, 1.0];
-    Offset pt(double ang, double r, double j) { return c + Offset(cos(ang) * r * maxR * (1 + j), sin(ang) * r * maxR * (1 + j)); }
-    for (var ri = 0; ri < rings.length - 1; ri++) {
-      for (var i = 0; i < angles.length; i++) {
-        final a1 = angles[i]; final a2 = angles[(i + 1) % angles.length] + (i == angles.length - 1 ? 2 * pi : 0); final mid = (a1 + a2) / 2;
-        final jitter = (rnd.nextDouble() - 0.5) * 0.10; final delay = ri * 0.10 + rnd.nextDouble() * 0.12; final local = ((fall - delay) / (1 - delay)).clamp(0.0, 1.0);
-        final drop = local * local * (180 + rnd.nextDouble() * 420); final out = local * (14 + rnd.nextDouble() * 70);
-        final center = pt(mid, (rings[ri] + rings[ri + 1]) / 2, jitter) + Offset(cos(mid) * out, sin(mid) * out + drop);
-        canvas.save(); canvas.translate(center.dx, center.dy); canvas.rotate(local * (rnd.nextDouble() - 0.5) * 1.7);
-        final p1 = pt(a1, rings[ri], jitter) - pt(mid, (rings[ri] + rings[ri + 1]) / 2, jitter);
-        final p2 = pt(a2, rings[ri], jitter) - pt(mid, (rings[ri] + rings[ri + 1]) / 2, jitter);
-        final p3 = pt(a2, rings[ri + 1], jitter) - pt(mid, (rings[ri] + rings[ri + 1]) / 2, jitter);
-        final p4 = pt(a1, rings[ri + 1], jitter) - pt(mid, (rings[ri] + rings[ri + 1]) / 2, jitter);
-        final path = Path()..moveTo(p1.dx, p1.dy)..lineTo(p2.dx, p2.dy)..lineTo(p3.dx, p3.dy)..lineTo(p4.dx, p4.dy)..close();
-        final shade = 0.05 + rnd.nextDouble() * 0.16;
-        canvas.drawPath(path, Paint()..color = const Color(0xFFBFE9FF).withOpacity(shade * (1 - local * 0.55)));
-        canvas.drawPath(path, Paint()..color = Colors.white.withOpacity(0.75 * (1 - local * 0.6))..style = PaintingStyle.stroke..strokeWidth = 1.0);
-        canvas.restore();
-      }
-    }
     for (var i = 0; i < angles.length; i++) {
       var ang = angles[i]; var p = c; final path = Path()..moveTo(p.dx, p.dy);
-      for (var s = 1; s <= 9; s++) { ang += (rnd.nextDouble() - 0.5) * 0.10; final r = maxR * s / 9 * crack; p = c + Offset(cos(ang) * r, sin(ang) * r); path.lineTo(p.dx, p.dy); if (s % 3 == 0) { final ba = ang + (rnd.nextBool() ? 0.45 : -0.45); final bp = p + Offset(cos(ba) * maxR * 0.10 * crack, sin(ba) * maxR * 0.10 * crack); canvas.drawLine(p, bp, Paint()..color = Colors.white.withOpacity(0.45 * (1 - fall))..strokeWidth = 0.7); } }
+      for (var s = 1; s <= 9; s++) { ang += (rnd.nextDouble() - 0.5) * 0.10; final r = maxR * s / 9 * crack; p = c + Offset(cos(ang) * r, sin(ang) * r); path.lineTo(p.dx, p.dy); }
       canvas.drawPath(path, Paint()..color = Colors.white.withOpacity(0.85 * (1 - fall * 0.7))..style = PaintingStyle.stroke..strokeWidth = 1.1);
-    }
-    for (final ring in rings.skip(1)) {
-      final path = Path(); for (var i = 0; i <= angles.length; i++) { final ang = angles[i % angles.length] + (i == angles.length ? 2 * pi : 0); final p = pt(ang, ring * crack, (rnd.nextDouble() - 0.5) * 0.08); if (i == 0) { path.moveTo(p.dx, p.dy); } else { path.lineTo(p.dx, p.dy); } }
-      canvas.drawPath(path, Paint()..color = Colors.white.withOpacity(0.55 * (1 - fall * 0.7))..style = PaintingStyle.stroke..strokeWidth = 0.9);
     }
     for (var i = 0; i < 46; i++) {
       final ang = rnd.nextDouble() * 2 * pi; final r0 = rnd.nextDouble() * maxR * 0.55; final p = c + Offset(cos(ang) * (r0 + fall * 90), sin(ang) * (r0 + fall * 90) + fall * fall * (220 + rnd.nextDouble() * 380));
@@ -600,12 +588,12 @@ class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateM
   String desc = 'قلب وردي كيضوي، مكتوب بـ I love you بزاف ديال اللغات';
   String codeText = 'I love you\nJe t\'aime\nTe amo\nIch liebe dich\nTi amo\nTe quiero\nEu te amo\nSeni seviyorum\nAishiteru\nWo ai ni\nHsisa';
   late AnimationController anim; final GlobalKey previewKey = GlobalKey();
-  final List<Map<String, dynamic>> shapes = [ { 'n': 'heart', 'l': '❤️ قلب' }, { 'n': 'star', 'l': '⭐ نجمة' }, { 'n': 'circle', 'l': '⭕ دائرة' }, { 'n': 'hsisa', 'l': 'HSISA' } ];
+  final List<Map<String, dynamic>> shapes = [ { 'n': 'heart', 'l': 'قلب' }, { 'n': 'star', 'l': 'نجمة' }, { 'n': 'circle', 'l': 'دائرة' }, { 'n': 'hsisa', 'l': 'HSISA' } ];
   final List<Color> colors = [ const Color(0xFFF472B6), const Color(0xFF38BDF8), const Color(0xFF22C55E), const Color(0xFFFACC15), const Color(0xFFA855F7), Colors.white ];
   @override void initState() { super.initState(); anim = AnimationController(vsync: this, duration: const Duration(seconds: 8))..repeat(); }
   @override void dispose() { anim.dispose(); super.dispose(); }
   Future<void> askAi() async { setState(() { codeText = 'Hsisa كيفكر...'; }); final o = await aiText('بغيت فيديو على شكل $shape: $desc. رجع ليا غير 10 سطور قصار، كل سطر كلمة ولا جملتين قصار بزاف، بلا شرح.', system: 'Reply with ONLY short lines.', tokens: 600); if (mounted) { setState(() { codeText = (o == null || o.isEmpty) ? 'I love you\nHsisa' : o; }); } }
-  Future<void> saveShot() async { try { final ro = previewKey.currentContext?.findRenderObject(); final b = await (ro as dynamic)?.toImage(pixelRatio: 2); if (b == null) { return; } final d = await b.toByteData(format: ui.ImageByteFormat.png); if (d == null) { return; } await Gal.putImageBytes(d.buffer.asUint8List(), name: 'videocod_${DateTime.now().millisecondsSinceEpoch}'); if (mounted) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تسجلات ف Gallery ✅'))); } } catch (e) { } }
+  Future<void> saveShot() async { try { final ro = previewKey.currentContext?.findRenderObject(); final b = await (ro as dynamic)?.toImage(pixelRatio: 2); if (b == null) { return; } final d = await b.toByteData(format: ui.ImageByteFormat.png); if (d == null) { return; } await Gal.putImageBytes(d.buffer.asUint8List(), name: 'videocod_${DateTime.now().millisecondsSinceEpoch}'); if (mounted) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تسجلات ف Gallery'))); } } catch (e) { } }
   @override Widget build(BuildContext c) {
     return Scaffold(
       backgroundColor: Colors.black,
@@ -623,7 +611,7 @@ class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateM
         Expanded(child: Container(margin: const EdgeInsets.all(16), padding: const EdgeInsets.all(18), decoration: BoxDecoration(border: Border.all(color: Colors.white24)), child: RepaintBoundary(key: previewKey, child: AnimatedBuilder(animation: anim, builder: (c, _) { return CustomPaint(size: Size.infinite, painter: VideoCodPainter(anim.value, codeText, shape, myColor, fontSize)); })))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
           ElevatedButton.icon(onPressed: saveShot, icon: const Icon(Icons.save), label: const Text('Save صورة')),
-          ElevatedButton.icon(onPressed: () { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('دير Screen Record من التيليفون دابا 🎥'))); }, icon: const Icon(Icons.videocam), label: const Text('سجل فيديو')),
+          ElevatedButton.icon(onPressed: () { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('دير Screen Record من التيليفون دابا'))); }, icon: const Icon(Icons.videocam), label: const Text('سجل فيديو')),
           ElevatedButton(onPressed: () => setState(() => fontSize = fontSize == 12 ? 15 : 12), child: Text(fontSize == 12 ? 'كبر الخط' : 'صغر الخط')),
         ])),
         const SizedBox(height: 18),
@@ -632,7 +620,7 @@ class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateM
   }
 }
 class VideoCodPainter extends CustomPainter {
-  final double t; final String code; final String shape; final Color color; final double fs; VideoCodPainter(this.t, this.code, this.shape, this.color, this.fs); static final Map<String, TextPainter> _cache = {};
+  final double t; final String code; final String shape; final Color color; final double fs; VideoCodPainter(this.t, this.code, this.shape, this.color, this.fs);
   bool inside(double x, double y) {
     if (shape == 'heart') { final h = (x * x + y * y - 0.38) * (x * x + y * y - 0.38) * (x * x + y * y - 0.38) - x * x * y * y * y; return h < 0.005; }
     if (shape == 'star') { final r = sqrt(x * x + y * y); final a = atan2(y, x); final star = 0.75 + 0.25 * cos(a * 5); return r < star * 0.8; }
@@ -642,19 +630,15 @@ class VideoCodPainter extends CustomPainter {
   @override void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
     final words = code.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).map((e) => e.length > 12 ? e.substring(0, 12) : e).toList(); if (words.isEmpty) { return; }
-    if (_cache.length > 200) { _cache.clear(); }
-    const cols = 14; const rows = 24; final cellW = size.width / cols; final cellH = size.height / rows;
-    for (var gy = 0; gy < rows; gy++) { for (var gx = 0; gx < cols; gx++) { if ((gx + gy) % 2 == 0) { continue; } final x = (gx / cols) * 2 - 1; final y = (gy / rows) * 2 - 1; if (!inside(x, y)) { continue; } final idx = (gx + gy * 2 + (t * 10).toInt()) % words.length; final w = words[idx]; final glow = 0.55 + 0.45 * sin(t * 6 + gx * 0.7 + gy * 0.5); final useFs = w.length > 10 ? fs * 0.75 : w.length > 7 ? fs * 0.9 : fs; final key = '$w|$useFs|${(glow * 10).round()}'; final tp = _cache.putIfAbsent(key, () => TextPainter(text: TextSpan(text: w, style: TextStyle(color: color.withOpacity(glow), fontSize: useFs, fontFamily: 'monospace', fontWeight: FontWeight.bold, letterSpacing: 1.2)), textDirection: TextDirection.ltr)..layout(maxWidth: cellW * 1.6)); tp.paint(canvas, Offset(gx / cols * size.width + 6, gy / rows * size.height + 8)); } }
+    const cols = 14; const rows = 24; final cellW = size.width / cols;
+    for (var gy = 0; gy < rows; gy++) { for (var gx = 0; gx < cols; gx++) { if ((gx + gy) % 2 == 0) { continue; } final x = (gx / cols) * 2 - 1; final y = (gy / rows) * 2 - 1; if (!inside(x, y)) { continue; } final idx = (gx + gy * 2 + (t * 10).toInt()) % words.length; final w = words[idx]; final glow = 0.55 + 0.45 * sin(t * 6 + gx * 0.7 + gy * 0.5); final useFs = w.length > 10 ? fs * 0.75 : w.length > 7 ? fs * 0.9 : fs; final tp = TextPainter(text: TextSpan(text: w, style: TextStyle(color: color.withOpacity(glow), fontSize: useFs, fontFamily: 'monospace', fontWeight: FontWeight.bold, letterSpacing: 1.2)), textDirection: TextDirection.ltr)..layout(maxWidth: cellW * 1.6); tp.paint(canvas, Offset(gx / cols * size.width + 6, gy / rows * size.height + 8)); } }
   }
   @override bool shouldRepaint(VideoCodPainter o) { return o.t != t || o.code != code || o.shape != shape || o.color != color; }
 }
 class SignPage extends StatefulWidget { const SignPage({ super.key }); @override State<SignPage> createState() => _SignCamState(); }
 class _SignCamState extends State<SignPage> {
-  CameraController? cam; bool camReady = false; bool busy = false; String current = 'ورّي يدك...'; String sentence = ''; String lastWord = ''; int sameCount = 0; Timer? timer;
-  @override void initState() {
-    super.initState();
-    startCam();
-  }
+  CameraController? cam; bool camReady = false; bool busy = false; String current = 'وري يدك...'; String sentence = ''; String lastWord = ''; int sameCount = 0; Timer? timer;
+  @override void initState() { super.initState(); startCam(); }
   Future<void> startCam() async {
     try {
       final cams = await availableCameras();
@@ -663,190 +647,57 @@ class _SignCamState extends State<SignPage> {
       if (!mounted) { return; }
       setState(() { camReady = true; });
       timer = Timer.periodic(const Duration(seconds: 2), (_) => captureAndTranslate());
-    } catch (e) {
-      setState(() { current = 'ما تحلاتش الكاميرا'; });
-    }
+    } catch (e) { setState(() { current = 'ما تحلاتش الكاميرا'; }); }
   }
   Future<void> captureAndTranslate() async {
     if (cam == null || !cam!.value.isInitialized || busy) { return; }
     setState(() { busy = true; });
-   كمل الكود من البلاصة اللي وقف فيها - هادا هو اللخر ديال `SignPage`، لصقو مورا داكشي اللي فوق:
-
-```dart
     try {
       final pic = await cam!.takePicture();
       final bytes = await File(pic.path).readAsBytes();
       final word = await aiVisionSign(bytes);
       if (word != null && word.isNotEmpty) {
-        setState(() {
-          current = word;
-        });
-        if (word == lastWord) {
-          sameCount++;
-        } else {
-          lastWord = word;
-          sameCount = 1;
-        }
+        setState(() { current = word; });
+        if (word == lastWord) { sameCount++; } else { lastWord = word; sameCount = 1; }
         if (sameCount == 2) {
-          setState(() {
-            sentence = (sentence + ' ' + word).trim();
-            sameCount = 0;
-          });
-          try {
-            final t = FlutterTts();
-            await t.setLanguage('ar-SA');
-            await t.speak(word);
-          } catch (e) {
-          }
+          setState(() { sentence = (sentence + ' ' + word).trim(); sameCount = 0; });
+          try { final t = FlutterTts(); await t.setLanguage('ar-SA'); await t.speak(word); } catch (e) { }
         }
       }
-    } catch (e) {
-    }
-    if (mounted) {
-      setState(() {
-        busy = false;
-      });
-    }
+    } catch (e) { }
+    if (mounted) { setState(() { busy = false; }); }
   }
-
   Future<void> speakSentence() async {
-    if (sentence.isEmpty) {
-      return;
-    }
-    try {
-      final t = FlutterTts();
-      await t.setLanguage('ar-SA');
-      await t.speak(sentence);
-    } catch (e) {
-    }
+    if (sentence.isEmpty) { return; }
+    try { final t = FlutterTts(); await t.setLanguage('ar-SA'); await t.speak(sentence); } catch (e) { }
   }
-
-  @override
-  void dispose() {
-    timer?.cancel();
-    cam?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext c) {
+  @override void dispose() { timer?.cancel(); cam?.dispose(); super.dispose(); }
+  @override Widget build(BuildContext c) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: const Text('SIGN - كيبني الجمل', style: TextStyle(fontWeight: FontWeight.bold)),
-        actions: [
-          IconButton(onPressed: speakSentence, icon: const Icon(Icons.volume_up)),
-        ],
-      ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            color: Colors.green.withOpacity(0.15),
-            child: Column(
-              children: [
-                const Text('الجملة ديالك:', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                const SizedBox(height: 6),
-                Text(
-                  sentence.isEmpty ? '... باقي ما كاين والو، بدا بالإشارة' : sentence,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold, height: 1.4),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Stack(
-              children: [
-                if (camReady && cam != null) Positioned.fill(child: CameraPreview(cam!)) else const Center(child: CircularProgressIndicator(color: Colors.green)),
-                Center(
-                  child: Container(
-                    width: 280,
-                    height: 340,
-                    decoration: BoxDecoration(border: Border.all(color: Colors.greenAccent, width: 3), borderRadius: BorderRadius.circular(20)),
-                  ),
-                ),
-                Center(
-                  child: Text(
-                    current.length > 6 ? '' : current,
-                    style: TextStyle(color: Colors.white.withOpacity(0.25), fontSize: 140, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                Positioned(
-                  bottom: 16,
-                  left: 0,
-                  right: 0,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(25)),
-                      child: Text(
-                        busy ? 'Hsisa كيشوف...' : 'الكلمة دابا: $current',
-                        style: const TextStyle(color: Colors.greenAccent, fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        sentence = (sentence + ' ').trimRight() + ' ';
-                      });
-                    },
-                    child: const Text('مسافة'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      if (sentence.isEmpty) {
-                        return;
-                      }
-                      final parts = sentence.trim().split(' ');
-                      parts.removeLast();
-                      setState(() {
-                        sentence = parts.join(' ');
-                      });
-                    },
-                    child: const Text('مسح آخر'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        sentence = '';
-                        lastWord = '';
-                      });
-                    },
-                    child: const Text('مسح الكل'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                    onPressed: speakSentence,
-                    child: const Text('نطق 🔊'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(backgroundColor: Colors.black, title: const Text('SIGN - كيبني الجمل', style: TextStyle(fontWeight: FontWeight.bold)), actions: [ IconButton(onPressed: speakSentence, icon: const Icon(Icons.volume_up)) ]),
+      body: Column(children: [
+        Container(width: double.infinity, padding: const EdgeInsets.all(16), color: Colors.green.withOpacity(0.15), child: Column(children: [
+          const Text('الجملة ديالك:', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 6),
+          Text(sentence.isEmpty ? '... باقي ما كاين والو، بدا بالإشارة' : sentence, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold, height: 1.4)),
+        ])),
+        Expanded(child: Stack(children: [
+          if (camReady && cam != null) Positioned.fill(child: CameraPreview(cam!)) else const Center(child: CircularProgressIndicator(color: Colors.green)),
+          Center(child: Container(width: 280, height: 340, decoration: BoxDecoration(border: Border.all(color: Colors.greenAccent, width: 3), borderRadius: BorderRadius.circular(20)))),
+          Center(child: Text(current.length > 6 ? '' : current, style: TextStyle(color: Colors.white.withOpacity(0.25), fontSize: 140, fontWeight: FontWeight.bold))),
+          Positioned(bottom: 16, left: 0, right: 0, child: Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(25)), child: Text(busy ? 'Hsisa كيشوف...' : 'الكلمة دابا: $current', style: const TextStyle(color: Colors.greenAccent, fontSize: 18, fontWeight: FontWeight.bold))))),
+        ])),
+        Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+          Expanded(child: ElevatedButton(onPressed: () { setState(() { sentence = (sentence + ' ').trimRight() + ' '; }); }, child: const Text('مسافة'))),
+          const SizedBox(width: 8),
+          Expanded(child: ElevatedButton(onPressed: () { if (sentence.isEmpty) { return; } final parts = sentence.trim().split(' '); parts.removeLast(); setState(() { sentence = parts.join(' '); }); }, child: const Text('مسح آخر'))),
+          const SizedBox(width: 8),
+          Expanded(child: ElevatedButton(onPressed: () { setState(() { sentence = ''; lastWord = ''; }); }, child: const Text('مسح الكل'))),
+          const SizedBox(width: 8),
+          Expanded(child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.green), onPressed: speakSentence, child: const Text('نطق'))),
+        ])),
+      ]),
     );
   }
 }
