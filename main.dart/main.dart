@@ -116,7 +116,6 @@ const SizedBox(height:18),Text('version: ${app.versionName}\ninstalled: ${inst.t
 Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[TextButton(onPressed:(){Navigator.pop(ctx);launchApp(app);},child:const Text('فتح')),TextButton(onPressed:()async{Navigator.pop(ctx);await toggleLock(app);},child:Text(isL?'حل':'سد')),TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع'))])]))));}
 Future<bool> loadApps()async{try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(e){add('ERROR apps: $e');return false;}return allApps.isNotEmpty;}
 Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;
-// === ZYADA JDIDA - VIDEO COD + SIGN ===
 if(lower=='video cod'||lower=='video'||lower=='vc'){Navigator.push(context,MaterialPageRoute(builder:(_)=>const VideoCodPage()));return;}
 if(lower=='sign'||lower=='ichara'||lower=='loughat ichara'){Navigator.push(context,MaterialPageRoute(builder:(_)=>const SignPage()));return;}
 if(text=='&&&'){final docs=await getApplicationDocumentsDirectory();await Directory('${docs.path}/hsisa_vault/.secrets').create(recursive:true);setState(()=>openFolder='.secrets');if(pcMode)openPcWin('Files');else setState(()=>filesMode=true);await loadVault();keySound();return;}
@@ -218,7 +217,7 @@ Positioned(top:34,right:8,child:codeBox())]))),
 AnimatedOpacity(opacity:pcStage>=4?1:0,duration:const Duration(milliseconds:500),child:Container(width:68,padding:const EdgeInsets.all(6),decoration:const BoxDecoration(border:Border(left:BorderSide(color:Colors.white24))),child:SingleChildScrollView(child:Column(children:[edexText('WORLD',size:9,color:Colors.white,bold:true),greyMap(56),edexText('$hour:$min',size:12,color:Colors.white,bold:true),const SizedBox(height:8),statBar('NET',net),statBar('AI',0.72),edexText('online',size:8),const SizedBox(height:10),edexBtn('GHOST',Icons.terminal,()=>setState(()=>pcMode=false)),edexBtn('SILENT',Icons.volume_off,()=>runCommand('sk'))]))))])) ,
 systemResult(),
 Expanded(flex:4,child:AnimatedSlide(offset:pcStage>=2?Offset.zero:const Offset(0,0.65),duration:const Duration(milliseconds:650),curve:Curves.easeOutCubic,child:AnimatedOpacity(opacity:pcStage>=2?1:0,duration:const Duration(milliseconds:450),child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-Container(width:132,padding:const EdgeInsets.all(7),decoration:const BoxDecoration(border:Border(top:BorderSide(color:Colors.white38),right:BorderSide(color:Colors.white24))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[edexText('FILES',size:10,color:Colors.white,bold:true),const SizedBox(height:8),
+Container(width:132,padding:const EdgeInsets.all(7),decoration:BoxDecoration(border:Border(top:BorderSide(color:Colors.white38),right:BorderSide(color:Colors.white24))),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[edexText('FILES',size:10,color:Colors.white,bold:true),const SizedBox(height:8),
 Expanded(child:GridView.count(crossAxisCount:2,mainAxisSpacing:10,crossAxisSpacing:6,children:[fileIcon(Icons.apps,'APPS',()=>openPcWin('Apps')),fileIcon(Icons.folder_open,'hsisa/',(){setState(()=>openFolder=null);openPcWin('Files');loadVault();}),for(final f in folders.take(8))fileIcon(Icons.folder,f,(){setState(()=>openFolder=f);openPcWin('Files');loadVault();}),fileIcon(Icons.note,'NOTES',()=>runCommand('kt')),fileIcon(Icons.delete,'TRASH',(){setState(()=>openFolder='.trash');openPcWin('Files');loadVault();})]))])),
 Expanded(child:Container(decoration:const BoxDecoration(border:Border(top:BorderSide(color:Colors.white38))),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(8,6,8,0),child:Row(children:[edexText('KEYBOARD',size:10,color:Colors.white,bold:true),const Spacer(),edexText('EN',size:9)])),
 Expanded(child:SingleChildScrollView(child:Row(children:[Expanded(child:keyboard()),SizedBox(width:46,height:222,child:InkWell(onTap:submit,child:Container(alignment:Alignment.center,decoration:BoxDecoration(border:Border.all(color:Colors.white54),color:Colors.white.withOpacity(0.10)),child:const Text('⏎',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold)))))])))])))])))),
@@ -250,7 +249,7 @@ const continents=<List<List<double>>>[
 [[-9,43],[-9,37],[-2,37],[0,39],[3,42],[7,44],[10,44],[12,42],[15,40],[16,38],[18,40],[19,42],[23,36],[24,38],[23,40],[26,41],[28,41],[30,46],[28,45],[32,46],[38,47],[40,50],[48,52],[55,51],[60,55],[68,55],[75,50],[85,50],[95,50],[105,52],[115,53],[122,53],[130,48],[135,45],[140,40],[142,35],[129,33],[122,31],[120,25],[108,15],[105,8],[103,2],[100,7],[98,16],[92,21],[89,22],[80,13],[77,8],[72,20],[66,25],[57,27],[52,29],[50,24],[55,24],[59,22],[55,17],[45,12],[43,12],[39,20],[35,28],[36,36],[30,36],[27,37],[22,37],[19,42],[12,44],[3,43],[-2,44],[-2,48],[-5,48],[-2,50],[0,51],[5,53],[8,54],[8,57],[5,58],[5,60],[10,65],[18,69],[25,71],[35,68],[45,68],[60,69],[75,72],[90,75],[105,77],[120,73],[135,72],[150,70],[165,69],[178,66],[170,60],[160,55],[150,50],[142,45]],
 [[113,-22],[114,-28],[115,-34],[118,-35],[124,-33],[130,-32],[134,-33],[136,-35],[138,-35],[140,-38],[145,-38],[150,-37],[153,-32],[153,-27],[151,-24],[149,-20],[146,-19],[143,-15],[142,-11],[142,-14],[141,-17],[136,-15],[136,-12],[132,-11],[130,-12],[126,-14],[122,-17],[118,-20]]];
 class MatrixPainter extends CustomPainter{final double t;MatrixPainter(this.t);static final cache=<String,TextPainter>{};
-static TextPainter painterFor(String ch,int level,double size)=>cache.putIfAbsent('$ch|$level|${size.round()}',()=>TextPainter(text:TextSpan(text:ch,style:TextStyle(color:level==3?Colors.white:level==2?const Color(0xFF9DFFB0):level==1?const Color(0xFF00CC33):const Color(0xFF005C17),fontFamily:'monospace',fontSize:size,fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout());
+static TextPainter painterFor(String ch,int level,double size){if(cache.length>400)cache.clear();return cache.putIfAbsent('$ch|$level|${size.round()}',()=>TextPainter(text:TextSpan(text:ch,style:TextStyle(color:level==3?Colors.white:level==2?const Color(0xFF9DFFB0):level==1?const Color(0xFF00CC33):const Color(0xFF005C17),fontFamily:'monospace',fontSize:size,fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout());}
 static String bitAt(int x,int y,int frame){var h=(x*73856093)^(y*19349663)^(frame*83492791);h=h^(h>>13);h=h*1274126177;h=h^(h>>16);return h.isEven?'0':'1';}
 static bool insideSkull(double x,double y){final cranium=(x*x)/(0.80*0.80)+((y+0.20)*(y+0.20))/(0.74*0.74)<=1;final jaw=(x*x)/(0.50*0.50)+((y-0.48)*(y-0.48))/(0.44*0.44)<=1;if(!cranium&&!jaw)return false;
 if(((x+0.35)*(x+0.35)+(y-0.08)*(y-0.08))<0.21*0.21)return false;if(((x-0.35)*(x-0.35)+(y-0.08)*(y-0.08))<0.21*0.21)return false;
@@ -285,7 +284,7 @@ bool vis(double lon)=>diff(lon).abs()<88;
 for(final poly in continents){final path=Path();var started=false;for(final pt in poly){if(diff(pt[0]).abs()>=90){started=false;continue;}final o=proj(pt[0],pt[1]);if(!started){path.moveTo(o.dx,o.dy);started=true;}else path.lineTo(o.dx,o.dy);}
 canvas.drawPath(path,Paint()..color=const Color(0xFF0A1E3A).withOpacity(0.85)..style=PaintingStyle.fill);canvas.drawPath(path,Paint()..color=gold.withOpacity(0.8)..style=PaintingStyle.stroke..strokeWidth=1.1);}
 for(final p in lights){if(!vis(p[0]))continue;canvas.drawCircle(proj(p[0],p[1]),0.7+p[2]*1.3,Paint()..color=gold.withOpacity(0.9));}
-for(final link in links){final a=cities[link[0]],b=cities[link[1]];if(!vis(a[0])||!vis(b[0]))continue;final pa=proj(a[0],a[1]),pb=proj(b[0],b[1]),mid=Offset((pa.dx+pb.dx)/2,(pa.dy+pb.dy)/2),ctrl=c+(mid-c)*1.22;
+for(final link in links){final a=cities[link[0]],b=cities[link[1]];if(!vis(a[0])||!vis(b[0]))continue;if((a[0]-b[0]).abs()>170)continue;final pa=proj(a[0],a[1]),pb=proj(b[0],b[1]),mid=Offset((pa.dx+pb.dx)/2,(pa.dy+pb.dy)/2),ctrl=c+(mid-c)*1.22;
 canvas.drawPath(Path()..moveTo(pa.dx,pa.dy)..quadraticBezierTo(ctrl.dx,ctrl.dy,pb.dx,pb.dy),Paint()..color=blue.withOpacity(0.55)..style=PaintingStyle.stroke..strokeWidth=0.9);}
 for(final city in cities){if(!vis(city[0]))continue;canvas.drawCircle(proj(city[0],city[1]),1.8,Paint()..color=Colors.white);}
 canvas.restore();canvas.drawCircle(c,r,Paint()..color=blue.withOpacity(0.9)..style=PaintingStyle.stroke..strokeWidth=1.6);}
@@ -335,7 +334,7 @@ canvas.save();canvas.translate(p.dx,p.dy);canvas.rotate(fall*6*rnd.nextDouble())
 canvas.drawPath(Path()..moveTo(0,-s)..lineTo(s,s)..lineTo(-s,s*0.6)..close(),Paint()..color=Colors.white.withOpacity(0.65*(1-fall*0.5)));canvas.restore();}
 canvas.drawCircle(c,7*(1-t)+1,Paint()..color=Colors.white.withOpacity(1-t)..maskFilter=const MaskFilter.blur(BlurStyle.normal,3));}
 @override bool shouldRepaint(ShatterPainter o)=>o.t!=t;}
-// ================= ZYADA JDIDA - VIDEO COD + SIGN =================
+// ================= ZYADA JDIDA - VIDEO COD + SIGN - MSLAH =================
 class VideoCodPage extends StatefulWidget{const VideoCodPage({super.key});@override State<VideoCodPage> createState()=>_VideoCodState();}
 class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateMixin{
 int tab=0;String shape='heart';Color myColor=const Color(0xFFF472B6);double speed=1.0;double fontSize=10;bool playing=true;
@@ -346,13 +345,13 @@ final List<Map<String,dynamic>> shapes=[{'n':'heart','l':'❤️ قلب'},{'n':'
 final List<Color> colors=[const Color(0xFFF472B6),const Color(0xFF38BDF8),const Color(0xFF22C55E),const Color(0xFFFACC15),const Color(0xFFA855F7),Colors.white];
 @override void initState(){super.initState();anim=AnimationController(vsync:this,duration:const Duration(seconds:8))..repeat();}
 @override void dispose(){anim.dispose();super.dispose();}
-Future<void> askAi()async{setState(()=>codeText='Hsisa كيفكر...');final o=await aiText('بغيت فيديو على شكل $shape: $desc. رجع ليا غير 15 سطر ديال الكلمات اللي غادي يبانو فالفيديو، كل سطر كلمة ولا جملة قصيرة، بلا شرح.',system:'Reply with ONLY lines of words.',tokens:600);if(mounted)setState(()=>codeText=(o==null||o.isEmpty)?'I love you\nHsisa':o);}
+Future<void> askAi()async{setState(()=>codeText='Hsisa كيفكر...');final o=await aiText('بغيت فيديو على شكل $shape: $desc. رجع ليا غير 12 سطر قصير، كل سطر كلمة ولا جملتين قصار بزاف، بلا شرح.',system:'Reply with ONLY short lines.',tokens:600);if(mounted)setState(()=>codeText=(o==null||o.isEmpty)?'I love you\nHsisa':o);}
 Future<void> saveShot()async{try{final b=await (previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?)?.toImage(pixelRatio:2);if(b==null)return;final d=await b.toByteData(format:ui.ImageByteFormat.png);if(d==null)return;await Gal.putImageBytes(d.buffer.asUint8List(),name:'videocod_${DateTime.now().millisecondsSinceEpoch}');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تسجلات ف Gallery ✅')));}catch(_){}}
 @override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('VIDEO COD',style:TextStyle(fontFamily:'monospace',fontWeight:FontWeight.bold)),actions:[IconButton(onPressed:()=>setState(()=>playing=!playing),icon:Icon(playing?Icons.pause:Icons.play_arrow))]),
 body:Column(children:[
 Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>tab=0),child:Container(padding:const EdgeInsets.all(12),color:tab==0?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('1. وصف لـ Hsisa',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>tab=1),child:Container(padding:const EdgeInsets.all(12),color:tab==1?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('2. لصق كود واجد',style:TextStyle(fontWeight:FontWeight.bold)))))]),
 if(tab==0)Padding(padding:const EdgeInsets.all(10),child:Row(children:[Expanded(child:TextField(onChanged:(v)=>desc=v,decoration:InputDecoration(hintText:desc,border:const OutlineInputBorder()))),const SizedBox(width:8),ElevatedButton(onPressed:askAi,child:const Text('صايب'))])),
-if(tab==1)Padding(padding:const EdgeInsets.all(10),child:TextField(maxLines:3,onChanged:(v)=>codeText=v,decoration:const InputDecoration(hintText:'لصق الكود هنا...',border:OutlineInputBorder()))),
+if(tab==1)Padding(padding:const EdgeInsets.all(10),child:TextField(maxLines:3,onChanged:(v)=>codeText=v,decoration:const InputDecoration(hintText:'لصق الكود هنا... خلي الجمل قصار باش ما يتراكبوش',border:OutlineInputBorder()))),
 SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:10),child:Row(children:[for(final s in shapes)Padding(padding:const EdgeInsets.only(right:6),child:ChoiceChip(label:Text(s['l']),selected:shape==s['n'],onSelected:(_)=>setState(()=>shape=s['n']))),])),
 Padding(padding:const EdgeInsets.symmetric(horizontal:10,vertical:4),child:Row(children:[for(final col in colors)GestureDetector(onTap:()=>setState(()=>myColor=col),child:Container(margin:const EdgeInsets.only(right:8),width:30,height:30,decoration:BoxDecoration(color:col,shape:BoxShape.circle,border:Border.all(color:myColor==col?Colors.white:Colors.transparent,width:2)))) ,const Spacer(),Text('سرعة ${speed.toStringAsFixed(1)}',style:const TextStyle(fontFamily:'monospace'))])),
 Slider(value:speed,min:0.2,max:3,onChanged:(v){setState(()=>speed=v);anim.duration=Duration(milliseconds:(8000/v).round());}),
@@ -360,20 +359,23 @@ Expanded(child:Container(margin:const EdgeInsets.all(10),decoration:BoxDecoratio
 Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[ElevatedButton.icon(onPressed:saveShot,icon:const Icon(Icons.save),label:const Text('Save صورة')),ElevatedButton.icon(onPressed:(){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('دير Screen Record من التيليفون دابا 🎥')));},icon:const Icon(Icons.videocam),label:const Text('سجل فيديو')),ElevatedButton(onPressed:()=>setState(()=>fontSize=fontSize==10?13:10),child:Text(fontSize==10?'كبر الخط':'صغر الخط'))]),
 const SizedBox(height:12),
 ]));}
-class VideoCodPainter extends CustomPainter{final double t;final String code;final String shape;final Color color;final double fs;VideoCodPainter(this.t,this.code,this.shape,this.color,this.fs);
+class VideoCodPainter extends CustomPainter{final double t;final String code;final String shape;final Color color;final double fs;VideoCodPainter(this.t,this.code,this.shape,this.color,this.fs);static final Map<String,TextPainter> _cache={};
 bool inside(double x,double y){
 if(shape=='heart'){final h=(x*x+y*y-0.38)*(x*x+y*y-0.38)*(x*x+y*y-0.38)-x*x*y*y*y;return h<0.005;}
 if(shape=='star'){final r=sqrt(x*x+y*y);final a=atan2(y,x);final star=0.75+0.25*cos(a*5);return r<star*0.8;}
 if(shape=='hsisa'){return (y>-0.1&&y<0.1&&x.abs()<0.8)||(x>-0.7&&x<-0.5&&y.abs()<0.6)||(x>0.5&&x<0.7&&y.abs()<0.6);}
 return x*x+y*y<0.62;}
 @override void paint(Canvas canvas,Size size){canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
-final words=code.split('\n').map((e)=>e.trim()).where((e)=>e.isNotEmpty).toList();if(words.isEmpty)return;
-for(var gy=0;gy<48;gy++){for(var gx=0;gx<28;gx++){final x=(gx/28)*2-1,y=(gy/48)*2-1;if(!inside(x,y))continue;
+final words=code.split('\n').map((e)=>e.trim()).where((e)=>e.isNotEmpty).map((e)=>e.length>14?e.substring(0,14):e).toList();if(words.isEmpty)return;
+if(_cache.length>200)_cache.clear();
+final cellW=size.width/22,cellH=size.height/38;
+for(var gy=0;gy<38;gy++){for(var gx=0;gx<22;gx++){final x=(gx/22)*2-1,y=(gy/38)*2-1;if(!inside(x,y))continue;
 final idx=(gx+gy*3+(t*12).toInt())%words.length;final w=words[idx];
 final glow=0.55+0.45*sin(t*6+gx*0.6+gy*0.4);
-final tp=TextPainter(text:TextSpan(text:w,style:TextStyle(color:color.withOpacity(glow),fontSize:fs,fontFamily:'monospace',fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout();
-tp.paint(canvas,Offset(gx/28*size.width,gy/48*size.height));
-canvas.drawCircle(Offset(gx/28*size.width+3,gy/48*size.height+3),1.2,Paint()..color=Colors.white.withOpacity(0.35*glow));}}}
+final useFs=w.length>10?fs*0.7:w.length>7?fs*0.85:fs;
+final key='$w|$useFs|${(glow*10).round()}';
+final tp=_cache.putIfAbsent(key,()=>TextPainter(text:TextSpan(text:w,style:TextStyle(color:color.withOpacity(glow),fontSize:useFs,fontFamily:'monospace',fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout(maxWidth:cellW*1.8));
+tp.paint(canvas,Offset(gx/22*size.width,gy/38*size.height));}}}
 @override bool shouldRepaint(VideoCodPainter o)=>o.t!=t||o.code!=code||o.shape!=shape||o.color!=color;}
 class SignPage extends StatefulWidget{const SignPage({super.key});@override State<SignPage> createState()=>_SignState();}
 class _SignState extends State<SignPage>{
@@ -415,18 +417,19 @@ if(['bay','bslama','bye'].contains(w)) key='bay';
 if(['mama','maman','mom'].contains(w)) key='mama';
 if(['baba','papa','dad'].contains(w)) key='baba';
 final d=signs[key];
-return {'word':w,'desc':d==null?'🤷 هاد الكلمة باقي ما زدتهاش، قولي ليا نزيدها':(isMorocco?d['morocco']!:d['asl']!)};
+return {'word':w,'desc':d==null?'🤷 هاد الكلمة باقي ما زدتهاش، خاصها مراجعة مع مختص':(isMorocco?d['morocco']!:d['asl']!)};
 }).toList();
 }
 Future<void> speakWord(String w)async{try{await tts2.setLanguage(isMorocco?'ar-SA':'en-US');await tts2.speak(w);}catch(_){}}
 @override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('SIGN - لغة الإشارة',style:TextStyle(fontFamily:'monospace',fontWeight:FontWeight.bold))),
 body:Column(children:[
-Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=true),child:Container(padding:const EdgeInsets.all(14),color:isMorocco?Colors.green:Colors.white10,alignment:Alignment.center,child:const Text('🇲🇦 مغربية',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=false),child:Container(padding:const EdgeInsets.all(14),color:!isMorocco?Colors.blue:Colors.white10,alignment:Alignment.center,child:const Text('🇺🇸 ASL',style:TextStyle(fontWeight:FontWeight.bold)))))]),
+Container(width:double.infinity,padding:const EdgeInsets.all(10),color:Colors.orange.withOpacity(0.15),child:const Text('⚠️ نسخة تعليمية فقط، ماشي قاموس رسمي. المغربية LSM ماشي هي ASL. خاص مراجعة مع جمعية الصم أو مختص قبل الاستعمال الرسمي.',style:TextStyle(fontSize:12,height:1.4),textAlign:TextAlign.center)),
+Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=true),child:Container(padding:const EdgeInsets.all(14),color:isMorocco?Colors.green:Colors.white10,alignment:Alignment.center,child:const Text('🇲🇦 مغربية LSM',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=false),child:Container(padding:const EdgeInsets.all(14),color:!isMorocco?Colors.blue:Colors.white10,alignment:Alignment.center,child:const Text('🇺🇸 ASL',style:TextStyle(fontWeight:FontWeight.bold)))))]),
 Padding(padding:const EdgeInsets.all(12),child:Text(heard.isEmpty?'كتب شنو بغيتي تقول...':heard,style:const TextStyle(fontSize:20,fontWeight:FontWeight.bold),textAlign:TextAlign.center)),
 Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Row(children:[Expanded(child:TextField(controller:ctrl,decoration:const InputDecoration(hintText:'كتب هنا... مثال: سلام شكرا',border:OutlineInputBorder()),onSubmitted:(v){setState(()=>heard=v);})),const SizedBox(width:8),ElevatedButton(onPressed:(){setState(()=>heard=ctrl.text);},child:const Text('ترجم'))])),
 const SizedBox(height:10),
 Wrap(spacing:8,children:[for(final w in['سلام','شكرا','بغيت','ماما','بابا'])ActionChip(label:Text(w),onPressed:(){setState(()=>heard=w=='سلام'?'salam':w=='شكرا'?'chokran':w=='بغيت'?'bghit':w=='ماما'?'mama':'baba');})]),
 const SizedBox(height:10),
 Expanded(child:ListView(children:[for(final r in getResults())Container(margin:const EdgeInsets.symmetric(horizontal:12,vertical:6),padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:Colors.white.withOpacity(0.06),border:Border.all(color:Colors.white24),borderRadius:BorderRadius.circular(16)),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(r['word']!,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(r['desc']!,style:const TextStyle(fontSize:16,height:1.4))])),IconButton(onPressed:()=>speakWord(r['word']!),icon:const Icon(Icons.volume_up))]))])),
-const Padding(padding:EdgeInsets.all(10),child:Text('كتب الجملة و غادي يترجمها ليك.',style:TextStyle(color:Colors.white54,fontSize:12),textAlign:TextAlign.center)),
+const Padding(padding:EdgeInsets.all(10),child:Text('مصادر مقترحة للمراجعة: جمعيات الصم بالمغرب، Handspeak و Lifeprint لـ ASL.',style:TextStyle(color:Colors.white54,fontSize:12),textAlign:TextAlign.center)),
 ]));}
