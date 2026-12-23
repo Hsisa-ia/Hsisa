@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:async';import 'dart:convert';import 'dart:io';import 'dart:math';import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';import 'package:battery_plus/battery_plus.dart';
 import 'package:crypto/crypto.dart';import 'package:flutter/material.dart';import 'package:flutter/services.dart';
@@ -115,7 +116,7 @@ const SizedBox(height:18),Text('version: ${app.versionName}\ninstalled: ${inst.t
 Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[TextButton(onPressed:(){Navigator.pop(ctx);launchApp(app);},child:const Text('فتح')),TextButton(onPressed:()async{Navigator.pop(ctx);await toggleLock(app);},child:Text(isL?'حل':'سد')),TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('رجوع'))])]))));}
 Future<bool> loadApps()async{try{allApps=await InstalledApps.getInstalledApps(excludeSystemApps:false,withIcon:true);}catch(e){add('ERROR apps: $e');return false;}return allApps.isNotEmpty;}
 Future<void> runCommand(String raw)async{var text=raw.trim(),lower=text.toLowerCase();if(lower.startsWith('/')){text=text.substring(1);lower=lower.substring(1);}if(text.isEmpty)return;
-// === ZYADA JDIDA - VIDEO COD + SIGN - MA TBDL WALO AKHOR ===
+// === ZYADA JDIDA - VIDEO COD + SIGN ===
 if(lower=='video cod'||lower=='video'||lower=='vc'){Navigator.push(context,MaterialPageRoute(builder:(_)=>const VideoCodPage()));return;}
 if(lower=='sign'||lower=='ichara'||lower=='loughat ichara'){Navigator.push(context,MaterialPageRoute(builder:(_)=>const SignPage()));return;}
 if(text=='&&&'){final docs=await getApplicationDocumentsDirectory();await Directory('${docs.path}/hsisa_vault/.secrets').create(recursive:true);setState(()=>openFolder='.secrets');if(pcMode)openPcWin('Files');else setState(()=>filesMode=true);await loadVault();keySound();return;}
@@ -334,7 +335,7 @@ canvas.save();canvas.translate(p.dx,p.dy);canvas.rotate(fall*6*rnd.nextDouble())
 canvas.drawPath(Path()..moveTo(0,-s)..lineTo(s,s)..lineTo(-s,s*0.6)..close(),Paint()..color=Colors.white.withOpacity(0.65*(1-fall*0.5)));canvas.restore();}
 canvas.drawCircle(c,7*(1-t)+1,Paint()..color=Colors.white.withOpacity(1-t)..maskFilter=const MaskFilter.blur(BlurStyle.normal,3));}
 @override bool shouldRepaint(ShatterPainter o)=>o.t!=t;}
-// ================= ZYADA JDIDA - VIDEO COD + SIGN - F LKHAR, MA TMESEH WALO LFO9 =================
+// ================= ZYADA JDIDA - VIDEO COD + SIGN =================
 class VideoCodPage extends StatefulWidget{const VideoCodPage({super.key});@override State<VideoCodPage> createState()=>_VideoCodState();}
 class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateMixin{
 int tab=0;String shape='heart';Color myColor=const Color(0xFFF472B6);double speed=1.0;double fontSize=10;bool playing=true;
@@ -346,7 +347,7 @@ final List<Color> colors=[const Color(0xFFF472B6),const Color(0xFF38BDF8),const 
 @override void initState(){super.initState();anim=AnimationController(vsync:this,duration:const Duration(seconds:8))..repeat();}
 @override void dispose(){anim.dispose();super.dispose();}
 Future<void> askAi()async{setState(()=>codeText='Hsisa كيفكر...');final o=await aiText('بغيت فيديو على شكل $shape: $desc. رجع ليا غير 15 سطر ديال الكلمات اللي غادي يبانو فالفيديو، كل سطر كلمة ولا جملة قصيرة، بلا شرح.',system:'Reply with ONLY lines of words.',tokens:600);if(mounted)setState(()=>codeText=(o==null||o.isEmpty)?'I love you\nHsisa':o);}
-Future<void> saveShot()async{try{final b=await (previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?)?.toImage(pixelRatio:2);if(b==null)return;final d=await b.toByteData(format:ImageByteFormat.png);if(d==null)return;await Gal.putImageBytes(d.buffer.asUint8List(),name:'videocod_${DateTime.now().millisecondsSinceEpoch}');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تسجلات ف Gallery ✅')));}catch(_){}}
+Future<void> saveShot()async{try{final b=await (previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?)?.toImage(pixelRatio:2);if(b==null)return;final d=await b.toByteData(format:ui.ImageByteFormat.png);if(d==null)return;await Gal.putImageBytes(d.buffer.asUint8List(),name:'videocod_${DateTime.now().millisecondsSinceEpoch}');if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تسجلات ف Gallery ✅')));}catch(_){}}
 @override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('VIDEO COD',style:TextStyle(fontFamily:'monospace',fontWeight:FontWeight.bold)),actions:[IconButton(onPressed:()=>setState(()=>playing=!playing),icon:Icon(playing?Icons.pause:Icons.play_arrow))]),
 body:Column(children:[
 Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>tab=0),child:Container(padding:const EdgeInsets.all(12),color:tab==0?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('1. وصف لـ Hsisa',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>tab=1),child:Container(padding:const EdgeInsets.all(12),color:tab==1?Colors.pink:Colors.white10,alignment:Alignment.center,child:const Text('2. لصق كود واجد',style:TextStyle(fontWeight:FontWeight.bold)))))]),
@@ -372,7 +373,7 @@ final idx=(gx+gy*3+(t*12).toInt())%words.length;final w=words[idx];
 final glow=0.55+0.45*sin(t*6+gx*0.6+gy*0.4);
 final tp=TextPainter(text:TextSpan(text:w,style:TextStyle(color:color.withOpacity(glow),fontSize:fs,fontFamily:'monospace',fontWeight:FontWeight.bold)),textDirection:TextDirection.ltr)..layout();
 tp.paint(canvas,Offset(gx/28*size.width,gy/48*size.height));
-canvas.drawCircle(Offset(gx/28*size.width+3,gy/48*size.height+3),1.2,Paint()..color:Colors.white.withOpacity(0.35*glow));}}}
+canvas.drawCircle(Offset(gx/28*size.width+3,gy/48*size.height+3),1.2,Paint()..color=Colors.white.withOpacity(0.35*glow));}}}
 @override bool shouldRepaint(VideoCodPainter o)=>o.t!=t||o.code!=code||o.shape!=shape||o.color!=color;}
 class SignPage extends StatefulWidget{const SignPage({super.key});@override State<SignPage> createState()=>_SignState();}
 class _SignState extends State<SignPage>{
@@ -427,5 +428,5 @@ const SizedBox(height:10),
 Wrap(spacing:8,children:[for(final w in['سلام','شكرا','بغيت','ماما','بابا'])ActionChip(label:Text(w),onPressed:(){setState(()=>heard=w=='سلام'?'salam':w=='شكرا'?'chokran':w=='بغيت'?'bghit':w=='ماما'?'mama':'baba');})]),
 const SizedBox(height:10),
 Expanded(child:ListView(children:[for(final r in getResults())Container(margin:const EdgeInsets.symmetric(horizontal:12,vertical:6),padding:const EdgeInsets.all(14),decoration:BoxDecoration(color:Colors.white.withOpacity(0.06),border:Border.all(color:Colors.white24),borderRadius:BorderRadius.circular(16)),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(r['word']!,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text(r['desc']!,style:const TextStyle(fontSize:16,height:1.4))])),IconButton(onPressed:()=>speakWord(r['word']!),icon:const Icon(Icons.volume_up))]))])),
-const Padding(padding:EdgeInsets.all(10),child:Text('كتب الجملة و غادي يترجمها ليك. النسخة ديال الميكرو غادي نزيدوها من بعد بـ speech_to_text.',style:TextStyle(color:Colors.white54,fontSize:12),textAlign:TextAlign.center)),
+const Padding(padding:EdgeInsets.all(10),child:Text('كتب الجملة و غادي يترجمها ليك.',style:TextStyle(color:Colors.white54,fontSize:12),textAlign:TextAlign.center)),
 ]));}
