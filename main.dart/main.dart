@@ -447,7 +447,7 @@ class _GhostState extends State<GhostPage> with SingleTickerProviderStateMixin {
           ]))),
         ]))))),
         if (pcWin.isNotEmpty && pcMin) Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => pcMin = false), child: Text(pcWin, style: const TextStyle(color: Colors.white, fontFamily: 'monospace')))),
-      ])),
+      ]),
       if (pcStage < 2) Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 20), decoration: BoxDecoration(color: Colors.black, border: Border.all(color: Colors.white, width: 1.5)), child: Text(pcStage == 0 ? 'HSISA-UI' : 'Welcome back, hsisa', style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 2)))),
       if (codeBoxOn && codeBoxBig) Positioned.fill(child: Padding(padding: const EdgeInsets.all(12), child: codeBox(big: true))),
       if (pcWin.isNotEmpty && !pcMin) pcWindow(),
