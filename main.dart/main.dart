@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
+import 'package:camera/camera.dart';
 import 'dart:async';import 'dart:convert';import 'dart:io';import 'dart:math';import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';import 'package:battery_plus/battery_plus.dart';
 import 'package:crypto/crypto.dart';import 'package:flutter/material.dart';import 'package:flutter/services.dart';
@@ -20,6 +21,12 @@ if((aiProvider=='auto'||aiProvider=='gemini')&&geminiKey.isNotEmpty)for(final m 
 final cfgs=<List<String>>[];if(aiProvider=='auto'||aiProvider=='groq')cfgs.add(['https://api.groq.com/openai/v1/chat/completions',groqKey]);if(aiProvider=='auto'||aiProvider=='router')cfgs.add(['https://openrouter.ai/api/v1/chat/completions',routerKey]);
 for(final cfg in cfgs){if(cfg[1].isEmpty)continue;final cl=HttpClient();try{final q=await cl.postUrl(Uri.parse(cfg[0]));q.headers.set(HttpHeaders.contentTypeHeader,'application/json');q.headers.set(HttpHeaders.authorizationHeader,'Bearer ${cfg[1]}');q.add(utf8.encode(jsonEncode({'model':'openai/gpt-oss-120b','max_tokens':tokens,'messages':[if(system!=null){'role':'system','content':system},{'role':'user','content':prompt}]})));final r=await q.close().timeout(const Duration(seconds:20));final t=await r.transform(utf8.decoder).join();if(r.statusCode==200){final d=jsonDecode(t)as Map<String,dynamic>;final o=(d['choices']as List?)?.first['message']?['content']??'';if(o.toString().trim().isNotEmpty)return o.toString().trim();}}catch(_){}finally{cl.close();}}return null;}
 Future<Uint8List?> aiImage(String prompt,Uint8List? input)async{if(geminiKey.isEmpty)return null;for(final m in['gemini-3-pro-image','gemini-2.5-flash-image']){final cl=HttpClient();try{final q=await cl.postUrl(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$geminiKey'));q.headers.set(HttpHeaders.contentTypeHeader,'application/json');q.headers.set('x-goog-api-key',geminiKey);q.add(utf8.encode(jsonEncode({'contents':[{'role':'user','parts':[{'text':prompt},if(input!=null){'inlineData':{'mimeType':'image/jpeg','data':base64Encode(input)}}]}],'generationConfig':{'responseModalities':['TEXT','IMAGE']}})));final r=await q.close().timeout(const Duration(seconds:60));final t=await r.transform(utf8.decoder).join();if(r.statusCode==200){final d=jsonDecode(t)as Map<String,dynamic>;final parts=(d['candidates']as List?)?.first['content']?['parts']as List?;for(final e in parts??[]){final b=e['inlineData']?['data'];if(b!=null)return base64Decode(b);}}}catch(_){}finally{cl.close();}}return null;}
+Future<String?> aiVisionSign(Uint8List img)async{
+if(geminiKey.isEmpty)return null;final cl=HttpClient();
+try{final q=await cl.postUrl(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$geminiKey'));q.headers.set(HttpHeaders.contentTypeHeader,'application/json');
+q.add(utf8.encode(jsonEncode({'contents':[{'role':'user','parts':[{'text':'شوف اليد فهاد التصويرة. هادي لغة الإشارة المغربية. رجع ليا غير كلمة وحدة قصيرة بالدارجة: سلام، أنا، سميتي، بغيت، نمشي، ناكل، نشرب، شكرا، عافاك، سمح ليا، لا، آه، ماما، بابا، باي. إلا ما بانش يد واضحة رجع: والو. بلا شرح.'},{'inlineData':{'mimeType':'image/jpeg','data':base64Encode(img)}}]}],'generationConfig':{'maxOutputTokens':30}})));
+final r=await q.close().timeout(const Duration(seconds:15));final t=await r.transform(utf8.decoder).join();
+if(r.statusCode==200){final d=jsonDecode(t)as Map<String,dynamic>;final parts=(d['candidates']as List?)?.first['content']?['parts']as List?;final o=parts?.map((e)=>e['text']??'').join().trim()??'';if(o.isEmpty||o.contains('والو'))return null;return o;}}catch(_){}finally{cl.close();}return null;}
 class Msg{final String text;final bool user;final Uint8List? image;const Msg(this.text,this.user,[this.image]);}
 class ChatPage extends StatefulWidget{const ChatPage({super.key});@override State<ChatPage> createState()=>_ChatState();}
 class _ChatState extends State<ChatPage>{
@@ -335,7 +342,7 @@ canvas.save();canvas.translate(p.dx,p.dy);canvas.rotate(fall*6*rnd.nextDouble())
 canvas.drawPath(Path()..moveTo(0,-s)..lineTo(s,s)..lineTo(-s,s*0.6)..close(),Paint()..color=Colors.white.withOpacity(0.65*(1-fall*0.5)));canvas.restore();}
 canvas.drawCircle(c,7*(1-t)+1,Paint()..color=Colors.white.withOpacity(1-t)..maskFilter=const MaskFilter.blur(BlurStyle.normal,3));}
 @override bool shouldRepaint(ShatterPainter o)=>o.t!=t;}
-// ================= ZYADA - VIDEO COD WASE3 + SIGN WASE3 =================
+// ================= VIDEO COD WASE3 + SIGN CAMERA JOMAL =================
 class VideoCodPage extends StatefulWidget{const VideoCodPage({super.key});@override State<VideoCodPage> createState()=>_VideoCodState();}
 class _VideoCodState extends State<VideoCodPage> with SingleTickerProviderStateMixin{
 int tab=0;String shape='heart';Color myColor=const Color(0xFFF472B6);double speed=1.0;double fontSize=12;bool playing=true;
@@ -369,7 +376,6 @@ return x*x+y*y<0.62;}
 @override void paint(Canvas canvas,Size size){canvas.drawRect(Offset.zero&size,Paint()..color=Colors.black);
 final words=code.split('\n').map((e)=>e.trim()).where((e)=>e.isNotEmpty).map((e)=>e.length>12?e.substring(0,12):e).toList();if(words.isEmpty)return;
 if(_cache.length>200)_cache.clear();
-// WASE3: شبكة قليلة و مسافة كبيرة بين الكلمات - ما بقاش مضيق
 final cols=14,rows=24;
 final cellW=size.width/cols,cellH=size.height/rows;
 for(var gy=0;gy<rows;gy++){for(var gx=0;gx<cols;gx++){if((gx+gy)%2==0)continue;final x=(gx/cols)*2-1,y=(gy/rows)*2-1;if(!inside(x,y))continue;
@@ -380,59 +386,31 @@ final key='$w|$useFs|${(glow*10).round()}';
 final tp=_cache.putIfAbsent(key,()=>TextPainter(text:TextSpan(text:w,style:TextStyle(color:color.withOpacity(glow),fontSize:useFs,fontFamily:'monospace',fontWeight:FontWeight.bold,letterSpacing:1.2)),textDirection:TextDirection.ltr)..layout(maxWidth:cellW*1.6));
 tp.paint(canvas,Offset(gx/cols*size.width+6,gy/rows*size.height+8));}}}
 @override bool shouldRepaint(VideoCodPainter o)=>o.t!=t||o.code!=code||o.shape!=shape||o.color!=color;}
-class SignPage extends StatefulWidget{const SignPage({super.key});@override State<SignPage> createState()=>_SignState();}
-class _SignState extends State<SignPage>{
-bool isMorocco=true;String heard='';final ctrl=TextEditingController();final tts2=FlutterTts();
-final Map<String,Map<String,String>> signs={
-'salam':{'morocco':'🤚 يد مفتوحة قدام الوجه، و حركها شوية لقدام','asl':'🤚 Hello - يد مفتوحة من الجبهة لقدام'},
-'labas':{'morocco':'👉 صبعك كيشير ليك، و يدك كطلع و تهبط','asl':'👍 How are you - يدك على صدرك و كطلع'},
-'chokran':{'morocco':'🤲 يدك على فمك و كتهبط لتحت','asl':'🤲 Thank you - يدك على شفايفك و كتهبط'},
-'ah':{'morocco':'👍 صبعك الفوق، راسك كيهز','asl':'👍 Yes - يد مسدودة كتهز بحال راسك'},
-'la':{'morocco':'☝️ صبعك كيتحرك يمين و يسار','asl':'👎 No - صبعك كيقطع الهوا'},
-'bghit':{'morocco':'🤲 بجوج يدين مفتوحين لعندك','asl':'🙏 Want - يدين مفتوحين و كتجرهم لعندك'},
-'ma':{'morocco':'🤲 يد مفتوحة كتشير لفمك','asl':'🍽️ Eat - يدك كتمشي لفمك'},
-'cherb':{'morocco':'🤏 يدك بحال كاس و كتطلع لفمك','asl':'🥤 Drink - يدك بحال كاس لفمك'},
-'3afak':{'morocco':'🤲 بجوج يدين مفتوحين و كتطلب','asl':'🙏 Please - يدك على صدرك و كتدور'},
-'smah':{'morocco':'🤲 يدك على صدرك','asl':'🙏 Sorry - يدك كتدور على صدرك'},
-'ana':{'morocco':'👉 صبعك كيشير لصدرك','asl':'👉 Me - صبعك على صدرك'},
-'nta':{'morocco':'👉 صبعك كيشير لقدام','asl':'👉 You - صبعك لقدام'},
-'bay':{'morocco':'👋 يدك مفتوحة كتسلم','asl':'👋 Bye - يدك كتسلم'},
-'mama':{'morocco':'🤚 يدك على خدك','asl':'🤚 Mom - صبعك على خدك'},
-'baba':{'morocco':'🤚 يدك على جبهتك','asl':'🤚 Dad - صبعك على جبهتك'},
-};
-List<Map<String,String>> getResults(){
-final words=heard.toLowerCase().replaceAll('?', '').replaceAll(',', '').split(RegExp(r'\s+')).where((e)=>e.isNotEmpty).toList();
-return words.map((w){
-String key=w;
-if(['salam','salut','hello','hi','hey'].contains(w)) key='salam';
-if(['chokran','merci','thanks','thank'].contains(w)) key='chokran';
-if(['labas','kidayr','kif','how'].contains(w)) key='labas';
-if(['ah','oui','yes','yeah'].contains(w)) key='ah';
-if(['la','non','no'].contains(w)) key='la';
-if(['bghit','brit','want','veux'].contains(w)) key='bghit';
-if(['ma','makla','eat','manger'].contains(w)) key='ma';
-if(['cherb','drink','boire'].contains(w)) key='cherb';
-if(['3afak','svp','please'].contains(w)) key='3afak';
-if(['smah','desole','sorry'].contains(w)) key='smah';
-if(['ana','moi','me','i'].contains(w)) key='ana';
-if(['nta','nti','toi','you'].contains(w)) key='nta';
-if(['bay','bslama','bye'].contains(w)) key='bay';
-if(['mama','maman','mom'].contains(w)) key='mama';
-if(['baba','papa','dad'].contains(w)) key='baba';
-final d=signs[key];
-return {'word':w,'desc':d==null?'🤷 هاد الكلمة باقي ما زدتهاش، خاصها مراجعة مع مختص':(isMorocco?d['morocco']!:d['asl']!)};
-}).toList();
-}
-Future<void> speakWord(String w)async{try{await tts2.setLanguage(isMorocco?'ar-SA':'en-US');await tts2.speak(w);}catch(_){}}
-@override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('SIGN - لغة الإشارة',style:TextStyle(fontFamily:'monospace',fontWeight:FontWeight.bold))),
+// ===== SIGN CAMERA - كيبني الجمل بالعربية بحال الفيديو =====
+class SignPage extends StatefulWidget{const SignPage({super.key});@override State<SignPage> createState()=>_SignCamState();}
+class _SignCamState extends State<SignPage>{
+CameraController? cam;bool camReady=false,busy=false;String current='ورّي يدك...';String sentence='';String lastWord='';int sameCount=0;Timer? timer;
+@override void initState(){super.initState();startCam();}
+Future<void> startCam()async{try{final cams=await availableCameras();cam=CameraController(cams.firstWhere((c)=>c.lensDirection==CameraLensDirection.front,orElse:()=>cams.first),ResolutionPreset.medium,enableAudio:false);await cam!.initialize();if(!mounted)return;setState(()=>camReady=true);timer=Timer.periodic(const Duration(seconds:2),(_)=>captureAndTranslate());}catch(e){setState(()=>current='ما تحلاتش الكاميرا');}}
+Future<void> captureAndTranslate()async{if(cam==null||!cam!.value.isInitialized||busy)return;setState(()=>busy=true);try{final pic=await cam!.takePicture();final bytes=await File(pic.path).readAsBytes();final word=await aiVisionSign(bytes);if(word!=null&&word.isNotEmpty){setState(()=>current=word);if(word==lastWord){sameCount++;}else{lastWord=word;sameCount=1;}if(sameCount==2){setState((){sentence=(sentence+' '+word).trim();sameCount=0;});try{final t=FlutterTts();await t.setLanguage('ar-SA');await t.speak(word);}catch(_){}}}catch(_){}if(mounted)setState(()=>busy=false);}
+Future<void> speakSentence()async{if(sentence.isEmpty)return;try{final t=FlutterTts();await t.setLanguage('ar-SA');await t.speak(sentence);}catch(_){}}
+@override void dispose(){timer?.cancel();cam?.dispose();super.dispose();}
+@override Widget build(BuildContext c)=>Scaffold(backgroundColor:Colors.black,appBar:AppBar(backgroundColor:Colors.black,title:const Text('SIGN - كيبني الجمل',style:TextStyle(fontWeight:FontWeight.bold)),actions:[IconButton(onPressed:speakSentence,icon:const Icon(Icons.volume_up))]),
 body:Column(children:[
-Container(width:double.infinity,padding:const EdgeInsets.all(16),color:Colors.orange.withOpacity(0.15),child:const Text('⚠️ نسخة تعليمية فقط، ماشي قاموس رسمي. المغربية LSM ماشي هي ASL. خاص مراجعة مع جمعية الصم أو مختص قبل الاستعمال الرسمي.',style:TextStyle(fontSize:13,height:1.6),textAlign:TextAlign.center)),
-Row(children:[Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=true),child:Container(padding:const EdgeInsets.all(18),color:isMorocco?Colors.green:Colors.white10,alignment:Alignment.center,child:const Text('🇲🇦 مغربية LSM',style:TextStyle(fontWeight:FontWeight.bold))))),Expanded(child:InkWell(onTap:()=>setState(()=>isMorocco=false),child:Container(padding:const EdgeInsets.all(18),color:!isMorocco?Colors.blue:Colors.white10,alignment:Alignment.center,child:const Text('🇺🇸 ASL',style:TextStyle(fontWeight:FontWeight.bold)))))]),
-Padding(padding:const EdgeInsets.all(18),child:Text(heard.isEmpty?'كتب شنو بغيتي تقول...':heard,style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold),textAlign:TextAlign.center)),
-Padding(padding:const EdgeInsets.symmetric(horizontal:18),child:Row(children:[Expanded(child:TextField(controller:ctrl,decoration:const InputDecoration(hintText:'كتب هنا... مثال: سلام شكرا',border:OutlineInputBorder(),contentPadding:EdgeInsets.all(16)),onSubmitted:(v){setState(()=>heard=v);})),const SizedBox(width:12),ElevatedButton(onPressed:(){setState(()=>heard=ctrl.text);},style:ElevatedButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:20,vertical:16)),child:const Text('ترجم'))])),
-const SizedBox(height:16),
-Wrap(spacing:12,runSpacing:12,children:[for(final w in['سلام','شكرا','بغيت','ماما','بابا'])ActionChip(label:Text(w),padding:const EdgeInsets.symmetric(horizontal:8,vertical:6),onPressed:(){setState(()=>heard=w=='سلام'?'salam':w=='شكرا'?'chokran':w=='بغيت'?'bghit':w=='ماما'?'mama':'baba');})]),
-const SizedBox(height:16),
-Expanded(child:ListView(children:[for(final r in getResults())Container(margin:const EdgeInsets.symmetric(horizontal:18,vertical:10),padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:Colors.white.withOpacity(0.06),border:Border.all(color:Colors.white24),borderRadius:BorderRadius.circular(20)),child:Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(r['word']!,style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),const SizedBox(height:10),Text(r['desc']!,style:const TextStyle(fontSize:17,height:1.6))])),IconButton(onPressed:()=>speakWord(r['word']!),icon:const Icon(Icons.volume_up,size:28))]))])),
-const Padding(padding:EdgeInsets.all(16),child:Text('مصادر مقترحة للمراجعة: جمعيات الصم بالمغرب، Handspeak و Lifeprint لـ ASL.',style:TextStyle(color:Colors.white54,fontSize:12),textAlign:TextAlign.center)),
+Container(width:double.infinity,padding:const EdgeInsets.all(16),color:Colors.green.withOpacity(0.15),child:Column(children:[const Text('الجملة ديالك:',style:TextStyle(color:Colors.white70,fontSize:12)),const SizedBox(height:6),Text(sentence.isEmpty?'... باقي ما كاين والو، بدا بالإشارة':sentence,textAlign:TextAlign.center,style:const TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.bold,height:1.4))])),
+Expanded(child:Stack(children:[
+if(camReady&&cam!=null)Positioned.fill(child:CameraPreview(cam!))else const Center(child:CircularProgressIndicator(color:Colors.green)),
+Center(child:Container(width:280,height:340,decoration:BoxDecoration(border:Border.all(color:Colors.greenAccent,width:3),borderRadius:BorderRadius.circular(20)))),
+Center(child:Text(current.length>6?'':current,style:TextStyle(color:Colors.white.withOpacity(0.25),fontSize:140,fontWeight:FontWeight.bold))),
+Positioned(bottom:16,left:0,right:0,child:Center(child:Container(padding:const EdgeInsets.symmetric(horizontal:20,vertical:12),decoration:BoxDecoration(color:Colors.black87,borderRadius:BorderRadius.circular(25)),child:Text(busy?'Hsisa كيشوف...':'الكلمة دابا: $current',style:const TextStyle(color:Colors.greenAccent,fontSize:18,fontWeight:FontWeight.bold))))),
+])),
+Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+Expanded(child:ElevatedButton(onPressed:(){setState(()=>sentence=(sentence+' ').trimRight()+' ');},child:const Text('مسافة'))),
+const SizedBox(width:8),
+Expanded(child:ElevatedButton(onPressed:(){if(sentence.isEmpty)return;final parts=sentence.trim().split(' ');parts.removeLast();setState(()=>sentence=parts.join(' '));},child:const Text('مسح آخر'))),
+const SizedBox(width:8),
+Expanded(child:ElevatedButton(onPressed:(){setState((){sentence='';lastWord='';});},child:const Text('مسح الكل'))),
+const SizedBox(width:8),
+Expanded(child:ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:Colors.green),onPressed:speakSentence,child:const Text('نطق 🔊'))),
+])),
 ]));}
