@@ -23,7 +23,8 @@ jobs:
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.24.0'
+          channel: 'stable'
 
       - name: Create Flutter app
         run: flutter create --org com.hsisa --project-name hsisa app
@@ -36,7 +37,7 @@ jobs:
 
       - name: Add packages
         working-directory: app
-        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image
+        run: flutter pub add image_picker installed_apps audioplayers gal battery_plus crypto flutter_tts path_provider video_player local_auth cryptography image camera
 
       - name: Add new app icon
         working-directory: app
@@ -70,7 +71,7 @@ jobs:
           python3 -c "
           path = 'app/android/app/src/main/AndroidManifest.xml'
           text = open(path).read()
-          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n    <uses-permission android:name=\"android.permission.QUERY_ALL_PACKAGES\"/>\n    <uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n    <application', 1)
+          text = text.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <uses-permission android:name=\"android.permission.CAMERA\"/>\n    <uses-permission android:name=\"android.permission.FLASHLIGHT\"/>\n    <uses-permission android:name=\"android.permission.USE_BIOMETRIC\"/>\n    <uses-permission android:name=\"android.permission.QUERY_ALL_PACKAGES\"/>\n    <uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>\n    <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\"/>\n    <application', 1)
           home_filter = '''<intent-filter>
                       <action android:name=\"android.intent.action.MAIN\"/>
                       <category android:name=\"android.intent.category.HOME\"/>
